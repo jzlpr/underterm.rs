@@ -56,6 +56,7 @@ pub struct Terminal {
     columns: usize,
     lines: Vec<Vec<Cell>>,
     scrollback: VecDeque<Vec<Cell>>,
+    view_offset: usize,
     saved_main_screen: Option<(Vec<Vec<Cell>>, usize, usize)>,
     cursor_row: usize,
     cursor_column: usize,
@@ -76,6 +77,7 @@ impl Terminal {
             columns,
             lines: vec![vec![Cell::default(); columns]; rows],
             scrollback: VecDeque::new(),
+            view_offset: 0,
             saved_main_screen: None,
             cursor_row: 0,
             cursor_column: 0,
@@ -102,11 +104,34 @@ impl Terminal {
     }
 
     pub fn cell(&self, row: usize, column: usize) -> Cell {
-        self.lines[row][column]
+        let line = self.scrollback.len() + row - self.view_offset;
+        if line < self.scrollback.len() {
+            self.scrollback[line][column]
+        } else {
+            self.lines[line - self.scrollback.len()][column]
+        }
     }
 
     pub fn cursor(&self) -> (usize, usize) {
         (self.cursor_row, self.cursor_column)
+    }
+
+    pub fn cursor_is_visible(&self) -> bool {
+        self.cursor_visible && self.view_offset == 0
+    }
+
+    pub fn scroll_by(&mut self, rows: isize) {
+        if self.saved_main_screen.is_some() {
+            return;
+        }
+        if rows > 0 {
+            self.view_offset = self
+                .view_offset
+                .saturating_add(rows as usize)
+                .min(self.scrollback.len());
+        } else {
+            self.view_offset = self.view_offset.saturating_sub(rows.unsigned_abs());
+        }
     }
 
     pub fn drain_responses(&mut self) -> Vec<Vec<u8>> {
@@ -154,6 +179,7 @@ impl Terminal {
         while self.scrollback.len() > SCROLLBACK_LIMIT {
             self.scrollback.pop_front();
         }
+        self.view_offset = self.view_offset.min(self.scrollback.len());
         self.rows = rows;
         self.columns = columns;
         self.cursor_row = self.cursor_row.min(rows - 1);
@@ -198,10 +224,14 @@ impl Terminal {
         } else {
             let line = self.lines.remove(0);
             if self.saved_main_screen.is_none() {
+                if self.view_offset > 0 {
+                    self.view_offset = self.view_offset.saturating_add(1);
+                }
                 self.scrollback.push_back(line);
                 while self.scrollback.len() > SCROLLBACK_LIMIT {
                     self.scrollback.pop_front();
                 }
+                self.view_offset = self.view_offset.min(self.scrollback.len());
             }
             self.lines.push(vec![Cell::default(); self.columns]);
         }
@@ -216,6 +246,7 @@ impl Terminal {
             self.saved_main_screen = Some((main_screen, self.cursor_row, self.cursor_column));
             self.cursor_row = 0;
             self.cursor_column = 0;
+            self.view_offset = 0;
         } else if !enabled {
             if let Some((main_screen, row, column)) = self.saved_main_screen.take() {
                 self.lines = main_screen;
