@@ -103,6 +103,12 @@ impl Renderer {
                 if terminal.is_selected(row, column) {
                     foreground = 0x0011_1318;
                     background = 0x006d_a8ff;
+                } else if terminal.is_active_search_match(row, column) {
+                    foreground = 0x0011_1318;
+                    background = 0x00e5_c07b;
+                } else if terminal.is_search_match(row, column) {
+                    foreground = 0x0011_1318;
+                    background = 0x0098_c379;
                 }
                 let left = PADDING + column * self.cell_width;
                 let top = PADDING + row * self.cell_height;
@@ -154,6 +160,36 @@ impl Renderer {
                 2,
                 0x00e5_c07b,
             );
+        }
+        if let Some(query) = terminal.search_prompt() {
+            let top = height.saturating_sub(self.cell_height + PADDING / 2);
+            fill_rect(
+                pixels,
+                width,
+                height,
+                0,
+                top,
+                width,
+                self.cell_height + PADDING / 2,
+                0x0020_242b,
+            );
+            let prompt = format!("Search: {query}_");
+            for (column, character) in prompt.chars().enumerate() {
+                let left = PADDING + column * self.cell_width;
+                if left >= width {
+                    break;
+                }
+                self.draw_glyph(
+                    pixels,
+                    width,
+                    height,
+                    character,
+                    left,
+                    top,
+                    0x00dc_dfe4,
+                    false,
+                );
+            }
         }
     }
 

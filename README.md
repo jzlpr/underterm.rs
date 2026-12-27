@@ -13,6 +13,7 @@ This is the first working slice of the port. It is intentionally much smaller th
 - Supports the alternate screen used by many full-screen terminal programs.
 - Retains up to 10,000 rows when output scrolls and lets the mouse wheel browse that history.
 - Selects text with the mouse, copies on release or with `Ctrl+Shift+C`, and pastes with `Ctrl+Shift+V`.
+- Searches scrollback as you type with `Ctrl+Shift+F`; Enter and Shift+Enter move through older and newer matches.
 - Honors bracketed-paste mode when the running program enables it.
 - Reads startup settings for font size, window size, scrollback length, wheel speed, and shell.
 - Sends printable input, control keys, arrows, navigation keys, and terminal query replies.

@@ -27,6 +27,19 @@ struct Selection {
     focus: TextPosition,
 }
 
+#[derive(Clone)]
+struct SearchMatch {
+    row: usize,
+    start_column: usize,
+    end_column: usize,
+}
+
+struct SearchState {
+    query: String,
+    matches: Vec<SearchMatch>,
+    active_match: Option<usize>,
+}
+
 impl Default for Cell {
     fn default() -> Self {
         Self {
@@ -77,6 +90,7 @@ pub struct Terminal {
     responses: Vec<Vec<u8>>,
     selection: Option<Selection>,
     bracketed_paste: bool,
+    search: Option<SearchState>,
     pub cursor_visible: bool,
     pub title: Option<String>,
 }
@@ -101,6 +115,7 @@ impl Terminal {
             responses: Vec::new(),
             selection: None,
             bracketed_paste: false,
+            search: None,
             cursor_visible: true,
             title: None,
         }
@@ -110,6 +125,9 @@ impl Terminal {
         let mut parser = std::mem::replace(&mut self.parser, Parser::new());
         parser.advance(self, bytes);
         self.parser = parser;
+        if self.search.is_some() {
+            self.refresh_search();
+        }
     }
 
     pub fn rows(&self) -> usize {
@@ -163,6 +181,89 @@ impl Terminal {
         };
         let position = TextPosition { row, column };
         position >= start && position <= end
+    }
+
+    pub fn begin_search(&mut self) {
+        self.selection = None;
+        self.search = Some(SearchState {
+            query: String::new(),
+            matches: Vec::new(),
+            active_match: None,
+        });
+    }
+
+    pub fn search_active(&self) -> bool {
+        self.search.is_some()
+    }
+
+    pub fn search_prompt(&self) -> Option<&str> {
+        self.search.as_ref().map(|search| search.query.as_str())
+    }
+
+    pub fn search_append(&mut self, text: &str) {
+        if let Some(search) = &mut self.search {
+            search.query.push_str(text);
+        }
+        self.refresh_search();
+    }
+
+    pub fn search_backspace(&mut self) {
+        if let Some(search) = &mut self.search {
+            search.query.pop();
+        }
+        self.refresh_search();
+    }
+
+    pub fn end_search(&mut self) {
+        self.search = None;
+    }
+
+    pub fn search_next(&mut self, older: bool) {
+        let Some(search) = &mut self.search else {
+            return;
+        };
+        if search.matches.is_empty() {
+            self.view_offset = 0;
+            return;
+        }
+        let next = match (search.active_match, older) {
+            (Some(index), true) => index.saturating_sub(1),
+            (Some(index), false) => (index + 1).min(search.matches.len() - 1),
+            (None, true) => search.matches.len() - 1,
+            (None, false) => 0,
+        };
+        search.active_match = Some(next);
+        let row = search.matches[next].row;
+        self.view_offset = self
+            .scrollback
+            .len()
+            .saturating_add(self.rows)
+            .saturating_sub(1)
+            .saturating_sub(row)
+            .min(self.scrollback.len());
+    }
+
+    pub fn is_search_match(&self, row: usize, column: usize) -> bool {
+        let absolute_row = self.scrollback.len() + row - self.view_offset;
+        self.search.as_ref().is_some_and(|search| {
+            search.matches.iter().any(|found| {
+                found.row == absolute_row
+                    && (found.start_column..found.end_column).contains(&column)
+            })
+        })
+    }
+
+    pub fn is_active_search_match(&self, row: usize, column: usize) -> bool {
+        let absolute_row = self.scrollback.len() + row - self.view_offset;
+        self.search.as_ref().is_some_and(|search| {
+            search
+                .active_match
+                .and_then(|index| search.matches.get(index))
+                .is_some_and(|found| {
+                    found.row == absolute_row
+                        && (found.start_column..found.end_column).contains(&column)
+                })
+        })
     }
 
     pub fn selected_text(&self) -> Option<String> {
@@ -228,6 +329,9 @@ impl Terminal {
             self.scrollback.pop_front();
         }
         self.view_offset = self.view_offset.min(self.scrollback.len());
+        if self.search.is_some() {
+            self.refresh_search();
+        }
     }
 
     pub fn drain_responses(&mut self) -> Vec<Vec<u8>> {
@@ -298,6 +402,57 @@ impl Terminal {
         TextPosition {
             row: row.min(self.rows - 1),
             column: column.min(self.columns - 1),
+        }
+    }
+
+    fn refresh_search(&mut self) {
+        let Some(search) = &self.search else {
+            return;
+        };
+        let query = search.query.clone();
+        let case_sensitive = query.chars().any(char::is_uppercase);
+        let needle: Vec<char> = query.chars().collect();
+        let mut matches = Vec::new();
+        if !needle.is_empty() {
+            for (row, cells) in self.scrollback.iter().chain(self.lines.iter()).enumerate() {
+                let mut start = 0;
+                while start + needle.len() <= cells.len() {
+                    let is_match = cells[start..start + needle.len()].iter().zip(&needle).all(
+                        |(cell, wanted)| {
+                            if case_sensitive {
+                                cell.character == *wanted
+                            } else {
+                                cell.character.to_lowercase().eq(wanted.to_lowercase())
+                            }
+                        },
+                    );
+                    if is_match {
+                        matches.push(SearchMatch {
+                            row,
+                            start_column: start,
+                            end_column: start + needle.len(),
+                        });
+                    }
+                    start += 1;
+                }
+            }
+        }
+        let active_match = matches.len().checked_sub(1);
+        if let Some(search) = &mut self.search {
+            search.matches = matches;
+            search.active_match = active_match;
+            if let Some(index) = active_match {
+                let row = search.matches[index].row;
+                self.view_offset = self
+                    .scrollback
+                    .len()
+                    .saturating_add(self.rows)
+                    .saturating_sub(1)
+                    .saturating_sub(row)
+                    .min(self.scrollback.len());
+            } else {
+                self.view_offset = 0;
+            }
         }
     }
 
