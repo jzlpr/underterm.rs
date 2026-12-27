@@ -13,6 +13,7 @@ pub struct Cell {
     pub bold: bool,
     pub underline: bool,
     pub inverse: bool,
+    pub link_id: Option<usize>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -49,6 +50,7 @@ impl Default for Cell {
             bold: false,
             underline: false,
             inverse: false,
+            link_id: None,
         }
     }
 }
@@ -90,6 +92,8 @@ pub struct Terminal {
     responses: Vec<Vec<u8>>,
     selection: Option<Selection>,
     bracketed_paste: bool,
+    links: Vec<String>,
+    active_link: Option<usize>,
     search: Option<SearchState>,
     pub cursor_visible: bool,
     pub title: Option<String>,
@@ -115,6 +119,8 @@ impl Terminal {
             responses: Vec::new(),
             selection: None,
             bracketed_paste: false,
+            links: Vec::new(),
+            active_link: None,
             search: None,
             cursor_visible: true,
             title: None,
@@ -145,6 +151,11 @@ impl Terminal {
         } else {
             self.lines[line - self.scrollback.len()][column]
         }
+    }
+
+    pub fn link_at(&self, row: usize, column: usize) -> Option<&str> {
+        let link_id = self.cell(row, column).link_id?;
+        self.links.get(link_id).map(String::as_str)
     }
 
     pub fn cursor(&self) -> (usize, usize) {
@@ -395,6 +406,7 @@ impl Terminal {
             bold: self.attributes.bold,
             underline: self.attributes.underline,
             inverse: self.attributes.inverse,
+            link_id: self.active_link,
         }
     }
 
@@ -469,6 +481,7 @@ impl Terminal {
             bold: self.attributes.bold,
             underline: self.attributes.underline,
             inverse: self.attributes.inverse,
+            link_id: self.active_link,
         };
         self.lines[self.cursor_row][self.cursor_column] = cell;
         if width == 2 && self.cursor_column + 1 < self.columns {
@@ -718,6 +731,30 @@ impl Perform for Terminal {
     }
 
     fn osc_dispatch(&mut self, params: &[&[u8]], _bell_terminated: bool) {
+        if params.first().is_some_and(|command| *command == b"8") {
+            let Some(uri) = params.get(2) else {
+                self.active_link = None;
+                return;
+            };
+            if uri.is_empty() {
+                self.active_link = None;
+                return;
+            }
+            let uri = String::from_utf8_lossy(uri).into_owned();
+            if !uri.starts_with("https://")
+                && !uri.starts_with("http://")
+                && !uri.starts_with("mailto:")
+            {
+                self.active_link = None;
+                return;
+            }
+            let link_id = self.links.iter().position(|existing| existing == &uri);
+            self.active_link = Some(link_id.unwrap_or_else(|| {
+                self.links.push(uri);
+                self.links.len() - 1
+            }));
+            return;
+        }
         if params
             .first()
             .is_some_and(|command| *command == b"0" || *command == b"2")

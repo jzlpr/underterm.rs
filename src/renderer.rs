@@ -134,7 +134,7 @@ impl Renderer {
                         cell.bold,
                     );
                 }
-                if cell.underline {
+                if cell.underline || cell.link_id.is_some() {
                     fill_rect(
                         pixels,
                         width,
