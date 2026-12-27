@@ -1,0 +1,166 @@
+mod pty;
+mod renderer;
+mod terminal;
+
+use anyhow::{Context, Result, anyhow};
+use pty::ShellPty;
+use renderer::Renderer;
+use std::num::NonZeroU32;
+use std::sync::Arc;
+use terminal::Terminal;
+use winit::dpi::PhysicalSize;
+use winit::event::{ElementState, Event, WindowEvent};
+use winit::event_loop::{ControlFlow, EventLoop};
+use winit::keyboard::{Key, ModifiersState, NamedKey};
+use winit::window::Window;
+
+fn main() -> Result<()> {
+    let event_loop = EventLoop::new().context("create event loop")?;
+    let window = Arc::new(
+        event_loop
+            .create_window(
+                Window::default_attributes()
+                    .with_title("underterm.rs")
+                    .with_inner_size(PhysicalSize::new(960, 600)),
+            )
+            .context("create terminal window")?,
+    );
+
+    let context = softbuffer::Context::new(window.clone())
+        .map_err(|error| anyhow!("create display context: {error:?}"))?;
+    let mut surface = softbuffer::Surface::new(&context, window.clone())
+        .map_err(|error| anyhow!("create window surface: {error:?}"))?;
+    let mut renderer = Renderer::new().context("load a monospace font")?;
+    let (columns, rows) = renderer.grid_size(window.inner_size().width, window.inner_size().height);
+    let mut terminal = Terminal::new(rows, columns);
+    let mut shell = ShellPty::spawn(rows, columns).context("start shell in a PTY")?;
+    let mut modifiers = ModifiersState::default();
+
+    event_loop.run(move |event, target| {
+        target.set_control_flow(ControlFlow::Wait);
+        match event {
+            Event::WindowEvent { window_id, event } if window_id == window.id() => match event {
+                WindowEvent::CloseRequested => target.exit(),
+                WindowEvent::ModifiersChanged(state) => modifiers = state.state(),
+                WindowEvent::Resized(size) => {
+                    let (columns, rows) = renderer.grid_size(size.width, size.height);
+                    terminal.resize(rows, columns);
+                    let _ = shell.resize(rows, columns);
+                    window.request_redraw();
+                }
+                WindowEvent::KeyboardInput { event, .. }
+                    if event.state == ElementState::Pressed =>
+                {
+                    if let Some(bytes) =
+                        key_bytes(&event.logical_key, event.text.as_deref(), modifiers)
+                    {
+                        if let Err(error) = shell.write(&bytes) {
+                            eprintln!("underterm.rs: could not write to PTY: {error}");
+                        }
+                    }
+                }
+                WindowEvent::RedrawRequested => {
+                    let size = window.inner_size();
+                    if size.width == 0 || size.height == 0 {
+                        return;
+                    }
+                    if surface
+                        .resize(
+                            NonZeroU32::new(size.width).unwrap(),
+                            NonZeroU32::new(size.height).unwrap(),
+                        )
+                        .is_err()
+                    {
+                        target.exit();
+                        return;
+                    }
+                    let mut buffer = match surface.buffer_mut() {
+                        Ok(buffer) => buffer,
+                        Err(error) => {
+                            eprintln!("underterm.rs: could not get window buffer: {error:?}");
+                            target.exit();
+                            return;
+                        }
+                    };
+                    renderer.draw(
+                        &mut buffer,
+                        size.width as usize,
+                        size.height as usize,
+                        &terminal,
+                    );
+                    if buffer.present().is_err() {
+                        target.exit();
+                    }
+                }
+                _ => {}
+            },
+            Event::AboutToWait => {
+                let mut changed = false;
+                while let Some(bytes) = shell.try_read() {
+                    terminal.feed(&bytes);
+                    changed = true;
+                }
+                for response in terminal.drain_responses() {
+                    if let Err(error) = shell.write(&response) {
+                        eprintln!("underterm.rs: could not answer terminal query: {error}");
+                    }
+                }
+                if changed {
+                    if let Some(title) = &terminal.title {
+                        window.set_title(title);
+                    }
+                    window.request_redraw();
+                }
+            }
+            _ => {}
+        }
+    })?;
+    Ok(())
+}
+
+fn key_bytes(key: &Key, text: Option<&str>, modifiers: ModifiersState) -> Option<Vec<u8>> {
+    if modifiers.control_key() {
+        if let Key::Character(character) = key {
+            let mut chars = character.chars();
+            if let (Some(ch), None) = (chars.next(), chars.next()) {
+                let ch = ch.to_ascii_lowercase();
+                if ('a'..='z').contains(&ch) {
+                    return Some(vec![ch as u8 - b'a' + 1]);
+                }
+                return match ch {
+                    '@' | ' ' => Some(vec![0]),
+                    '[' => Some(vec![0x1b]),
+                    '\\' => Some(vec![0x1c]),
+                    ']' => Some(vec![0x1d]),
+                    '^' => Some(vec![0x1e]),
+                    '_' => Some(vec![0x1f]),
+                    _ => None,
+                };
+            }
+        }
+    }
+
+    let sequence = match key {
+        Key::Named(NamedKey::Enter) => Some("\r"),
+        Key::Named(NamedKey::Backspace) => Some("\x7f"),
+        Key::Named(NamedKey::Tab) => Some("\t"),
+        Key::Named(NamedKey::Escape) => Some("\x1b"),
+        Key::Named(NamedKey::ArrowUp) => Some("\x1b[A"),
+        Key::Named(NamedKey::ArrowDown) => Some("\x1b[B"),
+        Key::Named(NamedKey::ArrowRight) => Some("\x1b[C"),
+        Key::Named(NamedKey::ArrowLeft) => Some("\x1b[D"),
+        Key::Named(NamedKey::Home) => Some("\x1b[H"),
+        Key::Named(NamedKey::End) => Some("\x1b[F"),
+        Key::Named(NamedKey::Delete) => Some("\x1b[3~"),
+        Key::Named(NamedKey::Insert) => Some("\x1b[2~"),
+        Key::Named(NamedKey::PageUp) => Some("\x1b[5~"),
+        Key::Named(NamedKey::PageDown) => Some("\x1b[6~"),
+        _ => None,
+    };
+    if let Some(sequence) = sequence {
+        return Some(sequence.as_bytes().to_vec());
+    }
+
+    text.filter(|_| !modifiers.control_key() && !modifiers.super_key())
+        .map(|text| text.as_bytes().to_vec())
+}

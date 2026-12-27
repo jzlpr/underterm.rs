@@ -1,0 +1,428 @@
+use std::collections::VecDeque;
+use unicode_width::UnicodeWidthChar;
+use vte::{Params, Parser, Perform};
+
+const DEFAULT_FG: u32 = 0xeeeeee;
+const DEFAULT_BG: u32 = 0x111318;
+const SCROLLBACK_LIMIT: usize = 10_000;
+
+#[derive(Clone, Copy)]
+pub struct Cell {
+    pub character: char,
+    pub foreground: u32,
+    pub background: u32,
+    pub bold: bool,
+    pub underline: bool,
+    pub inverse: bool,
+}
+
+impl Default for Cell {
+    fn default() -> Self {
+        Self {
+            character: ' ',
+            foreground: DEFAULT_FG,
+            background: DEFAULT_BG,
+            bold: false,
+            underline: false,
+            inverse: false,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Attributes {
+    foreground: u32,
+    background: u32,
+    bold: bool,
+    underline: bool,
+    inverse: bool,
+}
+
+impl Default for Attributes {
+    fn default() -> Self {
+        Self {
+            foreground: DEFAULT_FG,
+            background: DEFAULT_BG,
+            bold: false,
+            underline: false,
+            inverse: false,
+        }
+    }
+}
+
+pub struct Terminal {
+    parser: Parser,
+    rows: usize,
+    columns: usize,
+    lines: Vec<Vec<Cell>>,
+    scrollback: VecDeque<Vec<Cell>>,
+    cursor_row: usize,
+    cursor_column: usize,
+    saved_cursor: (usize, usize),
+    attributes: Attributes,
+    responses: Vec<Vec<u8>>,
+    pub cursor_visible: bool,
+    pub title: Option<String>,
+}
+
+impl Terminal {
+    pub fn new(rows: usize, columns: usize) -> Self {
+        let rows = rows.max(1);
+        let columns = columns.max(1);
+        Self {
+            parser: Parser::new(),
+            rows,
+            columns,
+            lines: vec![vec![Cell::default(); columns]; rows],
+            scrollback: VecDeque::new(),
+            cursor_row: 0,
+            cursor_column: 0,
+            saved_cursor: (0, 0),
+            attributes: Attributes::default(),
+            responses: Vec::new(),
+            cursor_visible: true,
+            title: None,
+        }
+    }
+
+    pub fn feed(&mut self, bytes: &[u8]) {
+        let mut parser = std::mem::replace(&mut self.parser, Parser::new());
+        parser.advance(self, bytes);
+        self.parser = parser;
+    }
+
+    pub fn rows(&self) -> usize {
+        self.rows
+    }
+
+    pub fn columns(&self) -> usize {
+        self.columns
+    }
+
+    pub fn cell(&self, row: usize, column: usize) -> Cell {
+        self.lines[row][column]
+    }
+
+    pub fn cursor(&self) -> (usize, usize) {
+        (self.cursor_row, self.cursor_column)
+    }
+
+    pub fn drain_responses(&mut self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut self.responses)
+    }
+
+    pub fn resize(&mut self, rows: usize, columns: usize) {
+        let rows = rows.max(1);
+        let columns = columns.max(1);
+        if columns != self.columns {
+            for line in &mut self.lines {
+                line.resize(columns, Cell::default());
+            }
+            for line in &mut self.scrollback {
+                line.resize(columns, Cell::default());
+            }
+        }
+        if rows > self.rows {
+            self.lines
+                .extend((self.rows..rows).map(|_| vec![Cell::default(); columns]));
+        } else if rows < self.rows {
+            let remove = self.rows - rows;
+            for _ in 0..remove {
+                if !self.lines.is_empty() {
+                    self.scrollback.push_back(self.lines.remove(0));
+                }
+            }
+        }
+        while self.scrollback.len() > SCROLLBACK_LIMIT {
+            self.scrollback.pop_front();
+        }
+        self.rows = rows;
+        self.columns = columns;
+        self.cursor_row = self.cursor_row.min(rows - 1);
+        self.cursor_column = self.cursor_column.min(columns - 1);
+    }
+
+    fn blank_cell(&self) -> Cell {
+        Cell {
+            character: ' ',
+            foreground: self.attributes.foreground,
+            background: self.attributes.background,
+            bold: self.attributes.bold,
+            underline: self.attributes.underline,
+            inverse: self.attributes.inverse,
+        }
+    }
+
+    fn put_character(&mut self, character: char) {
+        let width = UnicodeWidthChar::width(character).unwrap_or(1).max(1);
+        if self.cursor_column + width > self.columns {
+            self.line_feed();
+            self.cursor_column = 0;
+        }
+        let cell = Cell {
+            character,
+            foreground: self.attributes.foreground,
+            background: self.attributes.background,
+            bold: self.attributes.bold,
+            underline: self.attributes.underline,
+            inverse: self.attributes.inverse,
+        };
+        self.lines[self.cursor_row][self.cursor_column] = cell;
+        if width == 2 && self.cursor_column + 1 < self.columns {
+            self.lines[self.cursor_row][self.cursor_column + 1] = self.blank_cell();
+        }
+        self.cursor_column = (self.cursor_column + width).min(self.columns - 1);
+    }
+
+    fn line_feed(&mut self) {
+        if self.cursor_row + 1 < self.rows {
+            self.cursor_row += 1;
+        } else {
+            let line = self.lines.remove(0);
+            self.scrollback.push_back(line);
+            while self.scrollback.len() > SCROLLBACK_LIMIT {
+                self.scrollback.pop_front();
+            }
+            self.lines.push(vec![Cell::default(); self.columns]);
+        }
+    }
+
+    fn clear_line_from_cursor(&mut self) {
+        let blank = self.blank_cell();
+        for cell in &mut self.lines[self.cursor_row][self.cursor_column..] {
+            *cell = blank;
+        }
+    }
+
+    fn clear_line_to_cursor(&mut self) {
+        let blank = self.blank_cell();
+        for cell in &mut self.lines[self.cursor_row][..=self.cursor_column] {
+            *cell = blank;
+        }
+    }
+
+    fn clear_screen(&mut self) {
+        let blank = self.blank_cell();
+        for line in &mut self.lines {
+            line.fill(blank);
+        }
+    }
+
+    fn handle_sgr(&mut self, params: &[u16]) {
+        if params.is_empty() {
+            self.attributes = Attributes::default();
+            return;
+        }
+        let mut index = 0;
+        while index < params.len() {
+            match params[index] {
+                0 => self.attributes = Attributes::default(),
+                1 => self.attributes.bold = true,
+                4 => self.attributes.underline = true,
+                7 => self.attributes.inverse = true,
+                22 => self.attributes.bold = false,
+                24 => self.attributes.underline = false,
+                27 => self.attributes.inverse = false,
+                30..=37 => self.attributes.foreground = ansi_color(params[index] - 30, false),
+                39 => self.attributes.foreground = DEFAULT_FG,
+                40..=47 => self.attributes.background = ansi_color(params[index] - 40, false),
+                49 => self.attributes.background = DEFAULT_BG,
+                90..=97 => self.attributes.foreground = ansi_color(params[index] - 90, true),
+                100..=107 => self.attributes.background = ansi_color(params[index] - 100, true),
+                38 | 48 if index + 1 < params.len() => {
+                    let is_foreground = params[index] == 38;
+                    let color = match params[index + 1] {
+                        5 if index + 2 < params.len() => {
+                            index += 2;
+                            Some(indexed_color(params[index] as usize))
+                        }
+                        2 if index + 4 < params.len() => {
+                            let r = params[index + 2].min(255) as u32;
+                            let g = params[index + 3].min(255) as u32;
+                            let b = params[index + 4].min(255) as u32;
+                            index += 4;
+                            Some((r << 16) | (g << 8) | b)
+                        }
+                        _ => None,
+                    };
+                    if let Some(color) = color {
+                        if is_foreground {
+                            self.attributes.foreground = color;
+                        } else {
+                            self.attributes.background = color;
+                        }
+                    }
+                }
+                _ => {}
+            }
+            index += 1;
+        }
+    }
+}
+
+impl Perform for Terminal {
+    fn print(&mut self, character: char) {
+        self.put_character(character);
+    }
+
+    fn execute(&mut self, byte: u8) {
+        match byte {
+            b'\x08' => self.cursor_column = self.cursor_column.saturating_sub(1),
+            b'\t' => {
+                let next_stop = ((self.cursor_column / 8) + 1) * 8;
+                self.cursor_column = next_stop.min(self.columns - 1);
+            }
+            b'\n' | b'\x0b' | b'\x0c' => self.line_feed(),
+            b'\r' => self.cursor_column = 0,
+            _ => {}
+        }
+    }
+
+    fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], _ignore: bool, action: char) {
+        let values: Vec<u16> = params
+            .iter()
+            .map(|part| part.first().copied().unwrap_or(0))
+            .collect();
+        let first = values
+            .first()
+            .copied()
+            .filter(|value| *value != 0)
+            .unwrap_or(1) as usize;
+        match action {
+            'A' => self.cursor_row = self.cursor_row.saturating_sub(first),
+            'B' => self.cursor_row = (self.cursor_row + first).min(self.rows - 1),
+            'C' => self.cursor_column = (self.cursor_column + first).min(self.columns - 1),
+            'D' => self.cursor_column = self.cursor_column.saturating_sub(first),
+            'E' => {
+                self.cursor_row = (self.cursor_row + first).min(self.rows - 1);
+                self.cursor_column = 0;
+            }
+            'F' => {
+                self.cursor_row = self.cursor_row.saturating_sub(first);
+                self.cursor_column = 0;
+            }
+            'G' | '`' => {
+                self.cursor_column = first.saturating_sub(1).min(self.columns - 1);
+            }
+            'H' | 'f' => {
+                let row = values
+                    .first()
+                    .copied()
+                    .filter(|value| *value != 0)
+                    .unwrap_or(1) as usize;
+                let column = values
+                    .get(1)
+                    .copied()
+                    .filter(|value| *value != 0)
+                    .unwrap_or(1) as usize;
+                self.cursor_row = row.saturating_sub(1).min(self.rows - 1);
+                self.cursor_column = column.saturating_sub(1).min(self.columns - 1);
+            }
+            'J' => match values.first().copied().unwrap_or(0) {
+                2 | 3 => self.clear_screen(),
+                1 => {
+                    let blank = self.blank_cell();
+                    for row in 0..self.cursor_row {
+                        self.lines[row].fill(blank);
+                    }
+                    self.clear_line_to_cursor();
+                }
+                _ => {
+                    self.clear_line_from_cursor();
+                    let blank = self.blank_cell();
+                    for row in self.cursor_row + 1..self.rows {
+                        self.lines[row].fill(blank);
+                    }
+                }
+            },
+            'K' => match values.first().copied().unwrap_or(0) {
+                1 => self.clear_line_to_cursor(),
+                2 => {
+                    let blank = self.blank_cell();
+                    self.lines[self.cursor_row].fill(blank);
+                }
+                _ => self.clear_line_from_cursor(),
+            },
+            'm' => self.handle_sgr(&values),
+            's' => self.saved_cursor = (self.cursor_row, self.cursor_column),
+            'u' => {
+                self.cursor_row = self.saved_cursor.0.min(self.rows - 1);
+                self.cursor_column = self.saved_cursor.1.min(self.columns - 1);
+            }
+            'n' if values.first() == Some(&6) => {
+                self.responses.push(
+                    format!("\x1b[{};{}R", self.cursor_row + 1, self.cursor_column + 1)
+                        .into_bytes(),
+                );
+            }
+            'c' => self.responses.push(b"\x1b[?1;2c".to_vec()),
+            'h' | 'l' if intermediates.contains(&b'?') => {
+                if values.contains(&25) {
+                    self.cursor_visible = action == 'h';
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn esc_dispatch(&mut self, _intermediates: &[u8], _ignore: bool, byte: u8) {
+        match byte {
+            b'7' => self.saved_cursor = (self.cursor_row, self.cursor_column),
+            b'8' => {
+                self.cursor_row = self.saved_cursor.0.min(self.rows - 1);
+                self.cursor_column = self.saved_cursor.1.min(self.columns - 1);
+            }
+            b'D' => self.line_feed(),
+            b'E' => {
+                self.line_feed();
+                self.cursor_column = 0;
+            }
+            b'M' => self.cursor_row = self.cursor_row.saturating_sub(1),
+            _ => {}
+        }
+    }
+
+    fn osc_dispatch(&mut self, params: &[&[u8]], _bell_terminated: bool) {
+        if params
+            .first()
+            .is_some_and(|command| *command == b"0" || *command == b"2")
+        {
+            if let Some(title) = params.get(1) {
+                self.title = Some(String::from_utf8_lossy(title).into_owned());
+            }
+        }
+    }
+}
+
+fn ansi_color(index: u16, bright: bool) -> u32 {
+    const NORMAL: [u32; 8] = [
+        0x20242b, 0xe06c75, 0x98c379, 0xe5c07b, 0x61afef, 0xc678dd, 0x56b6c2, 0xdcdfe4,
+    ];
+    const BRIGHT: [u32; 8] = [
+        0x5c6370, 0xff7a85, 0xb5e890, 0xffd580, 0x78b8ff, 0xe29cff, 0x72d9e5, 0xffffff,
+    ];
+    if bright {
+        BRIGHT[index as usize % 8]
+    } else {
+        NORMAL[index as usize % 8]
+    }
+}
+
+fn indexed_color(index: usize) -> u32 {
+    if index < 8 {
+        return ansi_color(index as u16, false);
+    }
+    if index < 16 {
+        return ansi_color((index - 8) as u16, true);
+    }
+    if index < 232 {
+        let value = index - 16;
+        let levels = [0, 95, 135, 175, 215, 255];
+        let r = levels[value / 36] as u32;
+        let g = levels[(value / 6) % 6] as u32;
+        let b = levels[value % 6] as u32;
+        return (r << 16) | (g << 8) | b;
+    }
+    let gray = (8 + ((index.min(255) - 232) * 10)) as u32;
+    (gray << 16) | (gray << 8) | gray
+}

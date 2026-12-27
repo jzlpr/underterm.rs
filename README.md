@@ -1,0 +1,34 @@
+# underterm.rs
+
+An independent Rust reimplementation of [underterm](https://github.com/jzlpr/underterm), a small terminal emulator for Linux. It uses a native window, CPU-side text rendering and a pseudo-terminal for the shell.
+
+This is the first working slice of the port. It is intentionally much smaller than the C project: it does not yet implement Kitty graphics, a reflowing scrollback, selection and clipboard, search, settings reload, ligatures, Android, or all Wayland and X11 integrations.
+
+## Current features
+
+- Opens a Wayland or X11 window through `winit`.
+- Starts the user's `$SHELL` (or `/bin/sh`) in a PTY and keeps the PTY size in sync with the window.
+- Draws text with a system monospace font using CPU-rendered pixels.
+- Handles common cursor movement, erase, SGR colors (including indexed and true color), title changes, and cursor visibility.
+- Retains up to 10,000 rows when output scrolls; interactive scrollback navigation is not implemented yet.
+- Sends printable input, control keys, arrows, navigation keys, and terminal query replies.
+
+## Build and run
+
+Rust 1.85 or newer and a Linux desktop with Wayland or X11 are required. The selected display stack also needs its system development libraries, as required by `winit` and `softbuffer`.
+
+```sh
+cargo run --release
+```
+
+The first launch uses the first installed monospace font selected by `fontdb`. The terminal reports itself as `underterm-256color` and `COLORTERM=truecolor`.
+
+## Port plan
+
+1. Make the terminal grid and escape-sequence handling reliable, including alternate screen and wrapping.
+2. Add scrollback reflow, selection, clipboard, and a settings file.
+3. Port the Kitty graphics protocol and under-text image layer.
+4. Tune input latency and memory use against the C version.
+5. Add packaging and platform-specific integrations after the core is stable.
+
+The original underterm is distributed under the MIT/X Consortium License. This repository keeps its notice and license terms while the Rust implementation is developed separately.

@@ -1,0 +1,197 @@
+use crate::terminal::Terminal;
+use anyhow::{Result, anyhow};
+use fontdb::{Database, Family, Query, Stretch, Style, Weight};
+use fontdue::{Font, FontSettings, Metrics};
+use std::collections::HashMap;
+
+const FONT_SIZE: f32 = 16.0;
+const PADDING: usize = 12;
+
+pub struct Renderer {
+    font: Font,
+    glyphs: HashMap<char, (Metrics, Vec<u8>)>,
+    cell_width: usize,
+    cell_height: usize,
+    baseline: usize,
+}
+
+impl Renderer {
+    pub fn new() -> Result<Self> {
+        let mut database = Database::new();
+        database.load_system_fonts();
+        let id = database
+            .query(&Query {
+                families: &[Family::Monospace],
+                weight: Weight::NORMAL,
+                stretch: Stretch::Normal,
+                style: Style::Normal,
+            })
+            .ok_or_else(|| anyhow!("no installed monospace font was found"))?;
+        let font = database
+            .with_face_data(id, |bytes, face_index| {
+                Font::from_bytes(
+                    bytes,
+                    FontSettings {
+                        collection_index: face_index,
+                        ..FontSettings::default()
+                    },
+                )
+                .ok()
+            })
+            .flatten()
+            .ok_or_else(|| anyhow!("could not load the selected monospace font"))?;
+        let metrics = font.metrics('M', FONT_SIZE);
+        let line = font
+            .horizontal_line_metrics(FONT_SIZE)
+            .ok_or_else(|| anyhow!("font has no horizontal line metrics"))?;
+        Ok(Self {
+            font,
+            glyphs: HashMap::new(),
+            cell_width: metrics.advance_width.ceil().max(1.0) as usize,
+            cell_height: line.new_line_size.ceil().max(1.0) as usize,
+            baseline: line.ascent.ceil().max(1.0) as usize,
+        })
+    }
+
+    pub fn grid_size(&self, width: u32, height: u32) -> (usize, usize) {
+        let columns = (width as usize).saturating_sub(PADDING * 2) / self.cell_width;
+        let rows = (height as usize).saturating_sub(PADDING * 2) / self.cell_height;
+        (columns.max(1), rows.max(1))
+    }
+
+    pub fn draw(&mut self, pixels: &mut [u32], width: usize, height: usize, terminal: &Terminal) {
+        pixels.fill(0x0011_1318);
+        for row in 0..terminal.rows() {
+            for column in 0..terminal.columns() {
+                let cell = terminal.cell(row, column);
+                let (foreground, background) = if cell.inverse {
+                    (cell.background, cell.foreground)
+                } else {
+                    (cell.foreground, cell.background)
+                };
+                let left = PADDING + column * self.cell_width;
+                let top = PADDING + row * self.cell_height;
+                fill_rect(
+                    pixels,
+                    width,
+                    height,
+                    left,
+                    top,
+                    self.cell_width,
+                    self.cell_height,
+                    background,
+                );
+                if cell.character != ' ' {
+                    self.draw_glyph(
+                        pixels,
+                        width,
+                        height,
+                        cell.character,
+                        left,
+                        top,
+                        foreground,
+                        cell.bold,
+                    );
+                }
+                if cell.underline {
+                    fill_rect(
+                        pixels,
+                        width,
+                        height,
+                        left,
+                        top + self.cell_height.saturating_sub(2),
+                        self.cell_width,
+                        1,
+                        foreground,
+                    );
+                }
+            }
+        }
+        if terminal.cursor_visible {
+            let (row, column) = terminal.cursor();
+            fill_rect(
+                pixels,
+                width,
+                height,
+                PADDING + column * self.cell_width,
+                PADDING + row * self.cell_height + self.cell_height.saturating_sub(2),
+                self.cell_width,
+                2,
+                0x00e5_c07b,
+            );
+        }
+    }
+
+    fn draw_glyph(
+        &mut self,
+        pixels: &mut [u32],
+        width: usize,
+        height: usize,
+        character: char,
+        left: usize,
+        top: usize,
+        color: u32,
+        bold: bool,
+    ) {
+        let (metrics, bitmap) = self
+            .glyphs
+            .entry(character)
+            .or_insert_with(|| self.font.rasterize(character, FONT_SIZE));
+        let draw_left = left as isize + metrics.xmin as isize;
+        let draw_top =
+            top as isize + self.baseline as isize - metrics.ymin as isize - metrics.height as isize;
+        for y in 0..metrics.height {
+            for x in 0..metrics.width {
+                let alpha = bitmap[y * metrics.width + x] as u32;
+                if alpha == 0 {
+                    continue;
+                }
+                let px = draw_left + x as isize;
+                let py = draw_top + y as isize;
+                if px >= 0 && py >= 0 && (px as usize) < width && (py as usize) < height {
+                    blend_pixel(pixels, width, px as usize, py as usize, color, alpha);
+                    if bold && (px as usize + 1) < width {
+                        blend_pixel(
+                            pixels,
+                            width,
+                            px as usize + 1,
+                            py as usize,
+                            color,
+                            alpha / 2,
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn fill_rect(
+    pixels: &mut [u32],
+    width: usize,
+    height: usize,
+    x: usize,
+    y: usize,
+    rect_width: usize,
+    rect_height: usize,
+    color: u32,
+) {
+    let right = x.saturating_add(rect_width).min(width);
+    let bottom = y.saturating_add(rect_height).min(height);
+    for py in y.min(height)..bottom {
+        let start = py * width + x.min(width);
+        let end = py * width + right;
+        pixels[start..end].fill(color);
+    }
+}
+
+fn blend_pixel(pixels: &mut [u32], width: usize, x: usize, y: usize, color: u32, alpha: u32) {
+    let index = y * width + x;
+    let old = pixels[index];
+    let inverse_alpha = 255 - alpha;
+    let blend = |shift| {
+        (((color >> shift) & 0xff_u32) * alpha + ((old >> shift) & 0xff_u32) * inverse_alpha)
+            / 255_u32
+    };
+    pixels[index] = (blend(16) << 16) | (blend(8) << 8) | blend(0);
+}
