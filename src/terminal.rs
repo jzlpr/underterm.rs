@@ -4,7 +4,6 @@ use vte::{Params, Parser, Perform};
 
 const DEFAULT_FG: u32 = 0xeeeeee;
 const DEFAULT_BG: u32 = 0x111318;
-const SCROLLBACK_LIMIT: usize = 10_000;
 
 #[derive(Clone, Copy)]
 pub struct Cell {
@@ -66,6 +65,7 @@ pub struct Terminal {
     parser: Parser,
     rows: usize,
     columns: usize,
+    scrollback_limit: usize,
     lines: Vec<Vec<Cell>>,
     scrollback: VecDeque<Vec<Cell>>,
     view_offset: usize,
@@ -82,13 +82,14 @@ pub struct Terminal {
 }
 
 impl Terminal {
-    pub fn new(rows: usize, columns: usize) -> Self {
+    pub fn new(rows: usize, columns: usize, scrollback_limit: usize) -> Self {
         let rows = rows.max(1);
         let columns = columns.max(1);
         Self {
             parser: Parser::new(),
             rows,
             columns,
+            scrollback_limit,
             lines: vec![vec![Cell::default(); columns]; rows],
             scrollback: VecDeque::new(),
             view_offset: 0,
@@ -264,7 +265,7 @@ impl Terminal {
                     .extend((main_screen.len()..rows).map(|_| vec![Cell::default(); columns]));
             }
         }
-        while self.scrollback.len() > SCROLLBACK_LIMIT {
+        while self.scrollback.len() > self.scrollback_limit {
             self.scrollback.pop_front();
         }
         self.view_offset = self.view_offset.min(self.scrollback.len());
@@ -324,7 +325,7 @@ impl Terminal {
                     self.view_offset = self.view_offset.saturating_add(1);
                 }
                 self.scrollback.push_back(line);
-                while self.scrollback.len() > SCROLLBACK_LIMIT {
+                while self.scrollback.len() > self.scrollback_limit {
                     self.scrollback.pop_front();
                 }
                 self.view_offset = self.view_offset.min(self.scrollback.len());

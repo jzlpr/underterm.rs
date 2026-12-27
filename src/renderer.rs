@@ -4,7 +4,6 @@ use fontdb::{Database, Family, Query, Stretch, Style, Weight};
 use fontdue::{Font, FontSettings, Metrics};
 use std::collections::HashMap;
 
-const FONT_SIZE: f32 = 16.0;
 const PADDING: usize = 12;
 
 pub struct Renderer {
@@ -13,10 +12,11 @@ pub struct Renderer {
     cell_width: usize,
     cell_height: usize,
     baseline: usize,
+    font_size: f32,
 }
 
 impl Renderer {
-    pub fn new() -> Result<Self> {
+    pub fn new(font_size: f32) -> Result<Self> {
         let mut database = Database::new();
         database.load_system_fonts();
         let id = database
@@ -40,9 +40,9 @@ impl Renderer {
             })
             .flatten()
             .ok_or_else(|| anyhow!("could not load the selected monospace font"))?;
-        let metrics = font.metrics('M', FONT_SIZE);
+        let metrics = font.metrics('M', font_size);
         let line = font
-            .horizontal_line_metrics(FONT_SIZE)
+            .horizontal_line_metrics(font_size)
             .ok_or_else(|| anyhow!("font has no horizontal line metrics"))?;
         Ok(Self {
             font,
@@ -50,7 +50,15 @@ impl Renderer {
             cell_width: metrics.advance_width.ceil().max(1.0) as usize,
             cell_height: line.new_line_size.ceil().max(1.0) as usize,
             baseline: line.ascent.ceil().max(1.0) as usize,
+            font_size,
         })
+    }
+
+    pub fn window_size(&self, columns: usize, rows: usize) -> (u32, u32) {
+        (
+            (columns * self.cell_width + PADDING * 2) as u32,
+            (rows * self.cell_height + PADDING * 2) as u32,
+        )
     }
 
     pub fn grid_size(&self, width: u32, height: u32) -> (usize, usize) {
@@ -148,7 +156,7 @@ impl Renderer {
         let (metrics, bitmap) = self
             .glyphs
             .entry(character)
-            .or_insert_with(|| self.font.rasterize(character, FONT_SIZE));
+            .or_insert_with(|| self.font.rasterize(character, self.font_size));
         let draw_left = left as isize + metrics.xmin as isize;
         let draw_top =
             top as isize + self.baseline as isize - metrics.ymin as isize - metrics.height as isize;

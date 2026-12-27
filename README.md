@@ -14,6 +14,7 @@ This is the first working slice of the port. It is intentionally much smaller th
 - Retains up to 10,000 rows when output scrolls and lets the mouse wheel browse that history.
 - Selects text with the mouse, copies on release or with `Ctrl+Shift+C`, and pastes with `Ctrl+Shift+V`.
 - Honors bracketed-paste mode when the running program enables it.
+- Reads startup settings for font size, window size, scrollback length, wheel speed, and shell.
 - Sends printable input, control keys, arrows, navigation keys, and terminal query replies.
 
 ## Build and run
@@ -25,6 +26,8 @@ cargo run --release
 ```
 
 The first launch uses the first installed monospace font selected by `fontdb`. Until this port ships its own terminfo entry, the PTY reports `TERM=xterm-256color` and `COLORTERM=truecolor`.
+
+Copy `data/config` to `~/.config/underterm/config` to set the startup options. `UNDERTERM_CONFIG` can point at a different file. Settings currently load when the terminal starts; live reload is planned separately.
 
 ## Port plan
 
