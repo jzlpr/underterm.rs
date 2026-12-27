@@ -180,7 +180,12 @@ fn main() -> Result<()> {
                     };
                     if !shortcut
                         && let Some(bytes) =
-                            key_bytes(&event.logical_key, event.text.as_deref(), modifiers)
+                            key_bytes(
+                                &event.logical_key,
+                                event.text.as_deref(),
+                                modifiers,
+                                terminal.application_cursor_keys(),
+                            )
                     {
                         if let Err(error) = shell.write(&bytes) {
                             eprintln!("underterm.rs: could not write to PTY: {error}");
@@ -270,7 +275,12 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-fn key_bytes(key: &Key, text: Option<&str>, modifiers: ModifiersState) -> Option<Vec<u8>> {
+fn key_bytes(
+    key: &Key,
+    text: Option<&str>,
+    modifiers: ModifiersState,
+    application_cursor_keys: bool,
+) -> Option<Vec<u8>> {
     if modifiers.control_key() {
         if let Key::Character(character) = key {
             let mut chars = character.chars();
@@ -297,10 +307,26 @@ fn key_bytes(key: &Key, text: Option<&str>, modifiers: ModifiersState) -> Option
         Key::Named(NamedKey::Backspace) => Some("\x7f"),
         Key::Named(NamedKey::Tab) => Some("\t"),
         Key::Named(NamedKey::Escape) => Some("\x1b"),
-        Key::Named(NamedKey::ArrowUp) => Some("\x1b[A"),
-        Key::Named(NamedKey::ArrowDown) => Some("\x1b[B"),
-        Key::Named(NamedKey::ArrowRight) => Some("\x1b[C"),
-        Key::Named(NamedKey::ArrowLeft) => Some("\x1b[D"),
+        Key::Named(NamedKey::ArrowUp) => Some(if application_cursor_keys {
+            "\x1bOA"
+        } else {
+            "\x1b[A"
+        }),
+        Key::Named(NamedKey::ArrowDown) => Some(if application_cursor_keys {
+            "\x1bOB"
+        } else {
+            "\x1b[B"
+        }),
+        Key::Named(NamedKey::ArrowRight) => Some(if application_cursor_keys {
+            "\x1bOC"
+        } else {
+            "\x1b[C"
+        }),
+        Key::Named(NamedKey::ArrowLeft) => Some(if application_cursor_keys {
+            "\x1bOD"
+        } else {
+            "\x1b[D"
+        }),
         Key::Named(NamedKey::Home) => Some("\x1b[H"),
         Key::Named(NamedKey::End) => Some("\x1b[F"),
         Key::Named(NamedKey::Delete) => Some("\x1b[3~"),

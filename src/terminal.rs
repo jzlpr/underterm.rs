@@ -95,6 +95,7 @@ pub struct Terminal {
     links: Vec<String>,
     active_link: Option<usize>,
     search: Option<SearchState>,
+    application_cursor_keys: bool,
     pub cursor_visible: bool,
     pub title: Option<String>,
 }
@@ -122,6 +123,7 @@ impl Terminal {
             links: Vec::new(),
             active_link: None,
             search: None,
+            application_cursor_keys: false,
             cursor_visible: true,
             title: None,
         }
@@ -164,6 +166,10 @@ impl Terminal {
 
     pub fn cursor_is_visible(&self) -> bool {
         self.cursor_visible && self.view_offset == 0
+    }
+
+    pub fn application_cursor_keys(&self) -> bool {
+        self.application_cursor_keys
     }
 
     pub fn begin_selection(&mut self, row: usize, column: usize) {
@@ -699,6 +705,9 @@ impl Perform for Terminal {
             }
             'c' => self.responses.push(b"\x1b[?1;2c".to_vec()),
             'h' | 'l' if intermediates.contains(&b'?') => {
+                if values.contains(&1) {
+                    self.application_cursor_keys = action == 'h';
+                }
                 if values.contains(&25) {
                     self.cursor_visible = action == 'h';
                 }
