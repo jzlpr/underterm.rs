@@ -109,6 +109,25 @@ fn main() -> Result<()> {
                 WindowEvent::KeyboardInput { event, .. }
                     if event.state == ElementState::Pressed =>
                 {
+                    if terminal.search_active() {
+                        match &event.logical_key {
+                            Key::Named(NamedKey::Escape) => terminal.end_search(),
+                            Key::Named(NamedKey::Enter) => {
+                                terminal.search_next(!modifiers.shift_key());
+                            }
+                            Key::Named(NamedKey::Backspace) => terminal.search_backspace(),
+                            Key::Named(NamedKey::ArrowUp) => terminal.search_next(true),
+                            Key::Named(NamedKey::ArrowDown) => terminal.search_next(false),
+                            _ if !modifiers.control_key() && !modifiers.super_key() => {
+                                if let Some(text) = event.text.as_deref() {
+                                    terminal.search_append(text);
+                                }
+                            }
+                            _ => {}
+                        }
+                        window.request_redraw();
+                        return;
+                    }
                     let shortcut = if modifiers.control_key() && modifiers.shift_key() {
                         match &event.logical_key {
                             Key::Character(character) if character.eq_ignore_ascii_case("c") => {
@@ -132,6 +151,11 @@ fn main() -> Result<()> {
                                         Err(error) => eprintln!("underterm.rs: could not read clipboard: {error}"),
                                     }
                                 }
+                                true
+                            }
+                            Key::Character(character) if character.eq_ignore_ascii_case("f") => {
+                                terminal.begin_search();
+                                window.request_redraw();
                                 true
                             }
                             _ => false,
