@@ -1,6 +1,6 @@
 # underterm.rs
 
-An independent Rust reimplementation of [underterm](https://github.com/jzlpr/underterm), a small terminal emulator for Linux. It uses a native window, CPU-side text rendering and a pseudo-terminal for the shell.
+An independent Rust reimplementation of [underterm](https://github.com/tarilka0gg/underterm), a small terminal emulator for Linux. It uses a native window, CPU-side text rendering and a pseudo-terminal for the shell.
 
 This is the first working slice of the port. It is intentionally much smaller than the C project: it does not yet implement Kitty graphics, a reflowing scrollback, selection and clipboard, search, settings reload, ligatures, Android, or all Wayland and X11 integrations.
 
