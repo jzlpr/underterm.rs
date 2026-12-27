@@ -59,16 +59,28 @@ impl Renderer {
         (columns.max(1), rows.max(1))
     }
 
+    pub fn cell_at(&self, x: f64, y: f64, terminal: &Terminal) -> (usize, usize) {
+        let column = ((x.max(PADDING as f64) as usize - PADDING) / self.cell_width)
+            .min(terminal.columns() - 1);
+        let row = ((y.max(PADDING as f64) as usize - PADDING) / self.cell_height)
+            .min(terminal.rows() - 1);
+        (row, column)
+    }
+
     pub fn draw(&mut self, pixels: &mut [u32], width: usize, height: usize, terminal: &Terminal) {
         pixels.fill(0x0011_1318);
         for row in 0..terminal.rows() {
             for column in 0..terminal.columns() {
                 let cell = terminal.cell(row, column);
-                let (foreground, background) = if cell.inverse {
+                let (mut foreground, mut background) = if cell.inverse {
                     (cell.background, cell.foreground)
                 } else {
                     (cell.foreground, cell.background)
                 };
+                if terminal.is_selected(row, column) {
+                    foreground = 0x0011_1318;
+                    background = 0x006d_a8ff;
+                }
                 let left = PADDING + column * self.cell_width;
                 let top = PADDING + row * self.cell_height;
                 fill_rect(

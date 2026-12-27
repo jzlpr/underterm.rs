@@ -9,7 +9,7 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 use terminal::Terminal;
 use winit::dpi::PhysicalSize;
-use winit::event::{ElementState, Event, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, Event, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ControlFlow, EventLoop};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::Window;
@@ -35,6 +35,9 @@ fn main() -> Result<()> {
     let mut terminal = Terminal::new(rows, columns);
     let mut shell = ShellPty::spawn(rows, columns).context("start shell in a PTY")?;
     let mut modifiers = ModifiersState::default();
+    let mut clipboard = arboard::Clipboard::new().ok();
+    let mut pointer_position = (0.0, 0.0);
+    let mut selecting = false;
 
     event_loop.run(move |event, target| {
         target.set_control_flow(ControlFlow::Wait);
@@ -58,11 +61,78 @@ fn main() -> Result<()> {
                     terminal.scroll_by(rows);
                     window.request_redraw();
                 }
+                WindowEvent::CursorMoved { position, .. } => {
+                    pointer_position = (position.x, position.y);
+                    if selecting {
+                        let (row, column) = renderer.cell_at(position.x, position.y, &terminal);
+                        terminal.extend_selection(row, column);
+                        window.request_redraw();
+                    }
+                }
+                WindowEvent::MouseInput {
+                    state,
+                    button: MouseButton::Left,
+                    ..
+                } => {
+                    let (row, column) = renderer.cell_at(
+                        pointer_position.0,
+                        pointer_position.1,
+                        &terminal,
+                    );
+                    match state {
+                        ElementState::Pressed => {
+                            terminal.begin_selection(row, column);
+                            selecting = true;
+                        }
+                        ElementState::Released => {
+                            selecting = false;
+                            if let (Some(clipboard), Some(text)) =
+                                (clipboard.as_mut(), terminal.selected_text())
+                            {
+                                if let Err(error) = clipboard.set_text(text) {
+                                    eprintln!("underterm.rs: could not copy selection: {error}");
+                                }
+                            }
+                        }
+                    }
+                    window.request_redraw();
+                }
                 WindowEvent::KeyboardInput { event, .. }
                     if event.state == ElementState::Pressed =>
                 {
-                    if let Some(bytes) =
-                        key_bytes(&event.logical_key, event.text.as_deref(), modifiers)
+                    let shortcut = if modifiers.control_key() && modifiers.shift_key() {
+                        match &event.logical_key {
+                            Key::Character(character) if character.eq_ignore_ascii_case("c") => {
+                                if let (Some(clipboard), Some(text)) =
+                                    (clipboard.as_mut(), terminal.selected_text())
+                                {
+                                    if let Err(error) = clipboard.set_text(text) {
+                                        eprintln!("underterm.rs: could not copy selection: {error}");
+                                    }
+                                }
+                                true
+                            }
+                            Key::Character(character) if character.eq_ignore_ascii_case("v") => {
+                                if let Some(clipboard) = clipboard.as_mut() {
+                                    match clipboard.get_text() {
+                                        Ok(text) => {
+                                            if let Err(error) = shell.write(&terminal.paste_bytes(&text)) {
+                                                eprintln!("underterm.rs: could not paste clipboard: {error}");
+                                            }
+                                        }
+                                        Err(error) => eprintln!("underterm.rs: could not read clipboard: {error}"),
+                                    }
+                                }
+                                true
+                            }
+                            _ => false,
+                        }
+                    } else {
+                        false
+                    };
+                    if !shortcut
+                        && let Some(bytes) =
+                            key_bytes(&event.logical_key, event.text.as_deref(), modifiers)
                     {
                         if let Err(error) = shell.write(&bytes) {
                             eprintln!("underterm.rs: could not write to PTY: {error}");

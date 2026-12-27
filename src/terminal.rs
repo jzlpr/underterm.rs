@@ -16,6 +16,18 @@ pub struct Cell {
     pub inverse: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct TextPosition {
+    row: usize,
+    column: usize,
+}
+
+#[derive(Clone, Copy)]
+struct Selection {
+    anchor: TextPosition,
+    focus: TextPosition,
+}
+
 impl Default for Cell {
     fn default() -> Self {
         Self {
@@ -63,6 +75,8 @@ pub struct Terminal {
     saved_cursor: (usize, usize),
     attributes: Attributes,
     responses: Vec<Vec<u8>>,
+    selection: Option<Selection>,
+    bracketed_paste: bool,
     pub cursor_visible: bool,
     pub title: Option<String>,
 }
@@ -84,6 +98,8 @@ impl Terminal {
             saved_cursor: (0, 0),
             attributes: Attributes::default(),
             responses: Vec::new(),
+            selection: None,
+            bracketed_paste: false,
             cursor_visible: true,
             title: None,
         }
@@ -120,6 +136,76 @@ impl Terminal {
         self.cursor_visible && self.view_offset == 0
     }
 
+    pub fn begin_selection(&mut self, row: usize, column: usize) {
+        let position = self.clamp_position(row, column);
+        self.selection = Some(Selection {
+            anchor: position,
+            focus: position,
+        });
+    }
+
+    pub fn extend_selection(&mut self, row: usize, column: usize) {
+        if let Some(mut selection) = self.selection {
+            selection.focus = self.clamp_position(row, column);
+            self.selection = Some(selection);
+        }
+    }
+
+    pub fn is_selected(&self, row: usize, column: usize) -> bool {
+        let Some(selection) = self.selection else {
+            return false;
+        };
+        let (start, end) = if selection.anchor <= selection.focus {
+            (selection.anchor, selection.focus)
+        } else {
+            (selection.focus, selection.anchor)
+        };
+        let position = TextPosition { row, column };
+        position >= start && position <= end
+    }
+
+    pub fn selected_text(&self) -> Option<String> {
+        let selection = self.selection?;
+        if selection.anchor == selection.focus {
+            return None;
+        }
+        let (start, end) = if selection.anchor <= selection.focus {
+            (selection.anchor, selection.focus)
+        } else {
+            (selection.focus, selection.anchor)
+        };
+        let mut text = String::new();
+        for row in start.row..=end.row {
+            let first_column = if row == start.row { start.column } else { 0 };
+            let last_column = if row == end.row {
+                end.column
+            } else {
+                self.columns - 1
+            };
+            for column in first_column..=last_column {
+                text.push(self.cell(row, column).character);
+            }
+            if row != end.row {
+                while text.ends_with(' ') {
+                    text.pop();
+                }
+                text.push('\n');
+            }
+        }
+        Some(text)
+    }
+
+    pub fn paste_bytes(&self, text: &str) -> Vec<u8> {
+        if self.bracketed_paste {
+            let mut bytes = b"\x1b[200~".to_vec();
+            bytes.extend_from_slice(text.as_bytes());
+            bytes.extend_from_slice(b"\x1b[201~");
+            bytes
+        } else {
+            text.as_bytes().to_vec()
+        }
+    }
+
     pub fn scroll_by(&mut self, rows: isize) {
         if self.saved_main_screen.is_some() {
             return;
@@ -132,6 +218,7 @@ impl Terminal {
         } else {
             self.view_offset = self.view_offset.saturating_sub(rows.unsigned_abs());
         }
+        self.selection = None;
     }
 
     pub fn drain_responses(&mut self) -> Vec<Vec<u8>> {
@@ -139,6 +226,7 @@ impl Terminal {
     }
 
     pub fn resize(&mut self, rows: usize, columns: usize) {
+        self.selection = None;
         let rows = rows.max(1);
         let columns = columns.max(1);
         if columns != self.columns {
@@ -197,6 +285,13 @@ impl Terminal {
         }
     }
 
+    fn clamp_position(&self, row: usize, column: usize) -> TextPosition {
+        TextPosition {
+            row: row.min(self.rows - 1),
+            column: column.min(self.columns - 1),
+        }
+    }
+
     fn put_character(&mut self, character: char) {
         let width = UnicodeWidthChar::width(character).unwrap_or(1).max(1);
         if self.cursor_column + width > self.columns {
@@ -223,6 +318,7 @@ impl Terminal {
             self.cursor_row += 1;
         } else {
             let line = self.lines.remove(0);
+            self.selection = None;
             if self.saved_main_screen.is_none() {
                 if self.view_offset > 0 {
                     self.view_offset = self.view_offset.saturating_add(1);
@@ -428,6 +524,9 @@ impl Perform for Terminal {
             'h' | 'l' if intermediates.contains(&b'?') => {
                 if values.contains(&25) {
                     self.cursor_visible = action == 'h';
+                }
+                if values.contains(&2004) {
+                    self.bracketed_paste = action == 'h';
                 }
                 if values.iter().any(|value| matches!(value, 47 | 1047 | 1049)) {
                     self.set_alternate_screen(action == 'h');
