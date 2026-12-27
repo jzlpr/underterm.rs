@@ -1,0 +1,114 @@
+use std::fs;
+use std::path::PathBuf;
+
+#[derive(Debug)]
+pub struct Settings {
+    pub font_size: f32,
+    pub columns: usize,
+    pub rows: usize,
+    pub scrollback: usize,
+    pub wheel_lines: usize,
+    pub shell: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            font_size: 16.0,
+            columns: 96,
+            rows: 36,
+            scrollback: 10_000,
+            wheel_lines: 3,
+            shell: None,
+        }
+    }
+}
+
+impl Settings {
+    pub fn load() -> Self {
+        let Some(path) = config_path() else {
+            return Self::default();
+        };
+        let content = match fs::read_to_string(&path) {
+            Ok(content) => content,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Self::default(),
+            Err(error) => {
+                eprintln!("underterm.rs: could not read {}: {error}", path.display());
+                return Self::default();
+            }
+        };
+
+        let mut settings = Self::default();
+        for (line_number, source) in content.lines().enumerate() {
+            let line = source.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let Some((name, value)) = line.split_once('=') else {
+                eprintln!(
+                    "underterm.rs: {}:{}: expected `name = value`",
+                    path.display(),
+                    line_number + 1
+                );
+                continue;
+            };
+            let name = name.trim();
+            let value = value.trim();
+            let valid = match name {
+                "font-size" => {
+                    parse_number(value, 6.0, 48.0).map(|number| settings.font_size = number)
+                }
+                "columns" => parse_integer(value, 20, 512).map(|number| settings.columns = number),
+                "rows" => parse_integer(value, 5, 200).map(|number| settings.rows = number),
+                "scrollback" => {
+                    parse_integer(value, 0, 1_000_000).map(|number| settings.scrollback = number)
+                }
+                "wheel-lines" => {
+                    parse_integer(value, 1, 50).map(|number| settings.wheel_lines = number)
+                }
+                "shell" if !value.is_empty() => {
+                    settings.shell = Some(value.to_owned());
+                    Some(())
+                }
+                "shell" => None,
+                _ => {
+                    eprintln!(
+                        "underterm.rs: {}:{}: unknown setting `{name}`",
+                        path.display(),
+                        line_number + 1
+                    );
+                    continue;
+                }
+            }
+            .is_some();
+            if !valid {
+                eprintln!(
+                    "underterm.rs: {}:{}: invalid value for `{name}`",
+                    path.display(),
+                    line_number + 1
+                );
+            }
+        }
+        settings
+    }
+}
+
+fn config_path() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("UNDERTERM_CONFIG") {
+        return Some(PathBuf::from(path));
+    }
+    if let Some(path) = std::env::var_os("XDG_CONFIG_HOME") {
+        return Some(PathBuf::from(path).join("underterm/config"));
+    }
+    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config/underterm/config"))
+}
+
+fn parse_number(value: &str, minimum: f32, maximum: f32) -> Option<f32> {
+    let number = value.parse::<f32>().ok()?;
+    (number.is_finite() && (minimum..=maximum).contains(&number)).then_some(number)
+}
+
+fn parse_integer(value: &str, minimum: usize, maximum: usize) -> Option<usize> {
+    let number = value.parse::<usize>().ok()?;
+    (minimum..=maximum).contains(&number).then_some(number)
+}

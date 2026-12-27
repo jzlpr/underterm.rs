@@ -12,7 +12,7 @@ pub struct ShellPty {
 }
 
 impl ShellPty {
-    pub fn spawn(rows: usize, columns: usize) -> Result<Self> {
+    pub fn spawn(rows: usize, columns: usize, configured_shell: Option<&str>) -> Result<Self> {
         let system = native_pty_system();
         let pair = system
             .openpty(PtySize {
@@ -23,7 +23,10 @@ impl ShellPty {
             })
             .context("open PTY")?;
 
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned());
+        let shell = configured_shell
+            .map(str::to_owned)
+            .or_else(|| std::env::var("SHELL").ok())
+            .unwrap_or_else(|| "/bin/sh".to_owned());
         let mut command = CommandBuilder::new(shell);
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");

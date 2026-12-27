@@ -1,8 +1,10 @@
+mod config;
 mod pty;
 mod renderer;
 mod terminal;
 
 use anyhow::{Context, Result, anyhow};
+use config::Settings;
 use pty::ShellPty;
 use renderer::Renderer;
 use std::num::NonZeroU32;
@@ -15,13 +17,16 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::Window;
 
 fn main() -> Result<()> {
+    let settings = Settings::load();
     let event_loop = EventLoop::new().context("create event loop")?;
+    let mut renderer = Renderer::new(settings.font_size).context("load a monospace font")?;
+    let (window_width, window_height) = renderer.window_size(settings.columns, settings.rows);
     let window = Arc::new(
         event_loop
             .create_window(
                 Window::default_attributes()
                     .with_title("underterm.rs")
-                    .with_inner_size(PhysicalSize::new(960, 600)),
+                    .with_inner_size(PhysicalSize::new(window_width, window_height)),
             )
             .context("create terminal window")?,
     );
@@ -30,10 +35,11 @@ fn main() -> Result<()> {
         .map_err(|error| anyhow!("create display context: {error:?}"))?;
     let mut surface = softbuffer::Surface::new(&context, window.clone())
         .map_err(|error| anyhow!("create window surface: {error:?}"))?;
-    let mut renderer = Renderer::new().context("load a monospace font")?;
     let (columns, rows) = renderer.grid_size(window.inner_size().width, window.inner_size().height);
-    let mut terminal = Terminal::new(rows, columns);
-    let mut shell = ShellPty::spawn(rows, columns).context("start shell in a PTY")?;
+    let mut terminal = Terminal::new(rows, columns, settings.scrollback);
+    let mut shell = ShellPty::spawn(rows, columns, settings.shell.as_deref())
+        .context("start shell in a PTY")?;
+    let wheel_lines = settings.wheel_lines;
     let mut modifiers = ModifiersState::default();
     let mut clipboard = arboard::Clipboard::new().ok();
     let mut pointer_position = (0.0, 0.0);
@@ -53,7 +59,7 @@ fn main() -> Result<()> {
                 }
                 WindowEvent::MouseWheel { delta, .. } => {
                     let rows = match delta {
-                        MouseScrollDelta::LineDelta(_, y) => (y * 3.0).round() as isize,
+                        MouseScrollDelta::LineDelta(_, y) => (y * wheel_lines as f32).round() as isize,
                         MouseScrollDelta::PixelDelta(position) => {
                             (position.y / 18.0).round() as isize
                         }
