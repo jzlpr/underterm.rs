@@ -46,6 +46,7 @@ fn main() -> Result<()> {
     let mut pointer_position = (0.0, 0.0);
     let mut selecting = false;
     let mut ignore_mouse_release = false;
+    let mut pressed_mouse_button = None;
     let mut config_snapshot = Settings::file_snapshot();
     let mut next_config_check = Instant::now() + Duration::from_secs(1);
 
@@ -62,18 +63,52 @@ fn main() -> Result<()> {
                     window.request_redraw();
                 }
                 WindowEvent::MouseWheel { delta, .. } => {
-                    let rows = match delta {
-                        MouseScrollDelta::LineDelta(_, y) => (y * wheel_lines as f32).round() as isize,
-                        MouseScrollDelta::PixelDelta(position) => {
-                            (position.y / 18.0).round() as isize
-                        }
+                    let delta = match delta {
+                        MouseScrollDelta::LineDelta(_, y) => y,
+                        MouseScrollDelta::PixelDelta(position) => (position.y / 18.0) as f32,
                     };
-                    terminal.scroll_by(rows);
+                    if terminal.mouse_tracking_mode() > 0 {
+                        let button = if delta > 0.0 { 64 } else { 65 };
+                        let (row, column) = renderer.cell_at(
+                            pointer_position.0,
+                            pointer_position.1,
+                            &terminal,
+                        );
+                        let bytes = mouse_report(
+                            button,
+                            row,
+                            column,
+                            modifiers,
+                            false,
+                            terminal.sgr_mouse_mode(),
+                        );
+                        if let Err(error) = shell.write(&bytes) {
+                            eprintln!("underterm.rs: could not report mouse wheel: {error}");
+                        }
+                    } else {
+                        let rows = (delta * wheel_lines as f32).round() as isize;
+                        terminal.scroll_by(rows);
+                    }
                     window.request_redraw();
                 }
                 WindowEvent::CursorMoved { position, .. } => {
                     pointer_position = (position.x, position.y);
-                    if selecting {
+                    let mode = terminal.mouse_tracking_mode();
+                    if mode == 3 || (mode == 2 && pressed_mouse_button.is_some()) {
+                        let (row, column) = renderer.cell_at(position.x, position.y, &terminal);
+                        let code = pressed_mouse_button.map_or(35, |button| button + 32);
+                        let bytes = mouse_report(
+                            code,
+                            row,
+                            column,
+                            modifiers,
+                            false,
+                            terminal.sgr_mouse_mode(),
+                        );
+                        if let Err(error) = shell.write(&bytes) {
+                            eprintln!("underterm.rs: could not report mouse motion: {error}");
+                        }
+                    } else if selecting {
                         let (row, column) = renderer.cell_at(position.x, position.y, &terminal);
                         terminal.extend_selection(row, column);
                         window.request_redraw();
@@ -81,7 +116,7 @@ fn main() -> Result<()> {
                 }
                 WindowEvent::MouseInput {
                     state,
-                    button: MouseButton::Left,
+                    button,
                     ..
                 } => {
                     if state == ElementState::Released && ignore_mouse_release {
@@ -93,7 +128,10 @@ fn main() -> Result<()> {
                         pointer_position.1,
                         &terminal,
                     );
-                    if state == ElementState::Pressed && modifiers.control_key() {
+                    if state == ElementState::Pressed
+                        && button == MouseButton::Left
+                        && modifiers.control_key()
+                    {
                         if let Some(link) = terminal.link_at(row, column).map(str::to_owned) {
                             if let Err(error) = open::that_detached(link) {
                                 eprintln!("underterm.rs: could not open link: {error}");
@@ -102,6 +140,30 @@ fn main() -> Result<()> {
                             ignore_mouse_release = true;
                             return;
                         }
+                    }
+                    if terminal.mouse_tracking_mode() > 0 && !modifiers.shift_key() {
+                        let code = pressed_mouse_button.unwrap_or_else(|| mouse_button_code(button));
+                        let bytes = mouse_report(
+                            code,
+                            row,
+                            column,
+                            modifiers,
+                            state == ElementState::Released,
+                            terminal.sgr_mouse_mode(),
+                        );
+                        if let Err(error) = shell.write(&bytes) {
+                            eprintln!("underterm.rs: could not report mouse button: {error}");
+                        }
+                        if state == ElementState::Pressed {
+                            pressed_mouse_button = Some(mouse_button_code(button));
+                        } else {
+                            pressed_mouse_button = None;
+                        }
+                        selecting = false;
+                        return;
+                    }
+                    if button != MouseButton::Left {
+                        return;
                     }
                     match state {
                         ElementState::Pressed => {
@@ -341,4 +403,48 @@ fn key_bytes(
 
     text.filter(|_| !modifiers.control_key() && !modifiers.super_key())
         .map(|text| text.as_bytes().to_vec())
+}
+
+fn mouse_button_code(button: MouseButton) -> u8 {
+    match button {
+        MouseButton::Left => 0,
+        MouseButton::Middle => 1,
+        MouseButton::Right => 2,
+        MouseButton::Back => 8,
+        MouseButton::Forward => 9,
+        MouseButton::Other(button) => (button as u8).min(31),
+    }
+}
+
+fn mouse_report(
+    button: u8,
+    row: usize,
+    column: usize,
+    modifiers: ModifiersState,
+    release: bool,
+    sgr: bool,
+) -> Vec<u8> {
+    let mut code = if release && !sgr { 3 } else { button };
+    if modifiers.shift_key() {
+        code |= 4;
+    }
+    if modifiers.alt_key() {
+        code |= 8;
+    }
+    if modifiers.control_key() {
+        code |= 16;
+    }
+    if sgr {
+        let terminator = if release { 'm' } else { 'M' };
+        format!("\x1b[<{code};{};{}{terminator}", column + 1, row + 1).into_bytes()
+    } else {
+        vec![
+            0x1b,
+            b'[',
+            b'M',
+            code.saturating_add(32),
+            column.saturating_add(33).min(255) as u8,
+            row.saturating_add(33).min(255) as u8,
+        ]
+    }
 }

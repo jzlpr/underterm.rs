@@ -16,6 +16,7 @@ This is the first working slice of the port. It is intentionally much smaller th
 - Searches scrollback as you type with `Ctrl+Shift+F`; Enter and Shift+Enter move through older and newer matches.
 - Underlines OSC 8 links and opens HTTP, HTTPS, and mail links with `Ctrl`+click.
 - Sends application-mode arrow sequences when a full-screen program enables DEC cursor-key mode.
+- Reports mouse clicks, drags, motion, and wheel events to programs that enable DEC mouse tracking; otherwise the wheel navigates scrollback and left-drag selects text.
 - Honors bracketed-paste mode when the running program enables it.
 - Reads startup settings for font size, window size, scrollback length, wheel speed, and shell.
 - Sends printable input, control keys, arrows, navigation keys, and terminal query replies.

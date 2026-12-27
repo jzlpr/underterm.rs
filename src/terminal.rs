@@ -96,6 +96,8 @@ pub struct Terminal {
     active_link: Option<usize>,
     search: Option<SearchState>,
     application_cursor_keys: bool,
+    mouse_tracking_mode: u8,
+    sgr_mouse_mode: bool,
     pub cursor_visible: bool,
     pub title: Option<String>,
 }
@@ -124,6 +126,8 @@ impl Terminal {
             active_link: None,
             search: None,
             application_cursor_keys: false,
+            mouse_tracking_mode: 0,
+            sgr_mouse_mode: false,
             cursor_visible: true,
             title: None,
         }
@@ -170,6 +174,14 @@ impl Terminal {
 
     pub fn application_cursor_keys(&self) -> bool {
         self.application_cursor_keys
+    }
+
+    pub fn mouse_tracking_mode(&self) -> u8 {
+        self.mouse_tracking_mode
+    }
+
+    pub fn sgr_mouse_mode(&self) -> bool {
+        self.sgr_mouse_mode
     }
 
     pub fn begin_selection(&mut self, row: usize, column: usize) {
@@ -707,6 +719,18 @@ impl Perform for Terminal {
             'h' | 'l' if intermediates.contains(&b'?') => {
                 if values.contains(&1) {
                     self.application_cursor_keys = action == 'h';
+                }
+                for (value, mode) in [(1000, 1), (1002, 2), (1003, 3)] {
+                    if values.contains(&value) {
+                        if action == 'h' {
+                            self.mouse_tracking_mode = mode;
+                        } else if self.mouse_tracking_mode == mode {
+                            self.mouse_tracking_mode = 0;
+                        }
+                    }
+                }
+                if values.contains(&1006) {
+                    self.sgr_mouse_mode = action == 'h';
                 }
                 if values.contains(&25) {
                     self.cursor_visible = action == 'h';
