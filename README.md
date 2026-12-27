@@ -11,7 +11,7 @@ This is the first working slice of the port. It is intentionally much smaller th
 - Draws text with a system monospace font using CPU-rendered pixels.
 - Handles common cursor movement, erase, SGR colors (including indexed and true color), title changes, and cursor visibility.
 - Supports the alternate screen used by many full-screen terminal programs.
-- Retains up to 10,000 rows when output scrolls; interactive scrollback navigation is not implemented yet.
+- Retains up to 10,000 rows when output scrolls and lets the mouse wheel browse that history.
 - Sends printable input, control keys, arrows, navigation keys, and terminal query replies.
 
 ## Build and run

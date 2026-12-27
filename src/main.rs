@@ -9,7 +9,7 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 use terminal::Terminal;
 use winit::dpi::PhysicalSize;
-use winit::event::{ElementState, Event, WindowEvent};
+use winit::event::{ElementState, Event, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ControlFlow, EventLoop};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::Window;
@@ -46,6 +46,16 @@ fn main() -> Result<()> {
                     let (columns, rows) = renderer.grid_size(size.width, size.height);
                     terminal.resize(rows, columns);
                     let _ = shell.resize(rows, columns);
+                    window.request_redraw();
+                }
+                WindowEvent::MouseWheel { delta, .. } => {
+                    let rows = match delta {
+                        MouseScrollDelta::LineDelta(_, y) => (y * 3.0).round() as isize,
+                        MouseScrollDelta::PixelDelta(position) => {
+                            (position.y / 18.0).round() as isize
+                        }
+                    };
+                    terminal.scroll_by(rows);
                     window.request_redraw();
                 }
                 WindowEvent::KeyboardInput { event, .. }

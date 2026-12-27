@@ -107,7 +107,7 @@ impl Renderer {
                 }
             }
         }
-        if terminal.cursor_visible {
+        if terminal.cursor_is_visible() {
             let (row, column) = terminal.cursor();
             fill_rect(
                 pixels,
