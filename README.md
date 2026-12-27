@@ -10,6 +10,7 @@ This is the first working slice of the port. It is intentionally much smaller th
 - Starts the user's `$SHELL` (or `/bin/sh`) in a PTY and keeps the PTY size in sync with the window.
 - Draws text with a system monospace font using CPU-rendered pixels.
 - Handles common cursor movement, erase, SGR colors (including indexed and true color), title changes, and cursor visibility.
+- Supports the alternate screen used by many full-screen terminal programs.
 - Retains up to 10,000 rows when output scrolls; interactive scrollback navigation is not implemented yet.
 - Sends printable input, control keys, arrows, navigation keys, and terminal query replies.
 
@@ -21,7 +22,7 @@ Rust 1.85 or newer and a Linux desktop with Wayland or X11 are required. The sel
 cargo run --release
 ```
 
-The first launch uses the first installed monospace font selected by `fontdb`. The terminal reports itself as `underterm-256color` and `COLORTERM=truecolor`.
+The first launch uses the first installed monospace font selected by `fontdb`. Until this port ships its own terminfo entry, the PTY reports `TERM=xterm-256color` and `COLORTERM=truecolor`.
 
 ## Port plan
 

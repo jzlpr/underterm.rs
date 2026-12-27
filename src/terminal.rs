@@ -56,6 +56,7 @@ pub struct Terminal {
     columns: usize,
     lines: Vec<Vec<Cell>>,
     scrollback: VecDeque<Vec<Cell>>,
+    saved_main_screen: Option<(Vec<Vec<Cell>>, usize, usize)>,
     cursor_row: usize,
     cursor_column: usize,
     saved_cursor: (usize, usize),
@@ -75,6 +76,7 @@ impl Terminal {
             columns,
             lines: vec![vec![Cell::default(); columns]; rows],
             scrollback: VecDeque::new(),
+            saved_main_screen: None,
             cursor_row: 0,
             cursor_column: 0,
             saved_cursor: (0, 0),
@@ -121,6 +123,11 @@ impl Terminal {
             for line in &mut self.scrollback {
                 line.resize(columns, Cell::default());
             }
+            if let Some((main_screen, _, _)) = &mut self.saved_main_screen {
+                for line in main_screen {
+                    line.resize(columns, Cell::default());
+                }
+            }
         }
         if rows > self.rows {
             self.lines
@@ -129,8 +136,19 @@ impl Terminal {
             let remove = self.rows - rows;
             for _ in 0..remove {
                 if !self.lines.is_empty() {
-                    self.scrollback.push_back(self.lines.remove(0));
+                    let line = self.lines.remove(0);
+                    if self.saved_main_screen.is_none() {
+                        self.scrollback.push_back(line);
+                    }
                 }
+            }
+        }
+        if let Some((main_screen, _, _)) = &mut self.saved_main_screen {
+            if main_screen.len() > rows {
+                main_screen.truncate(rows);
+            } else {
+                main_screen
+                    .extend((main_screen.len()..rows).map(|_| vec![Cell::default(); columns]));
             }
         }
         while self.scrollback.len() > SCROLLBACK_LIMIT {
@@ -179,11 +197,31 @@ impl Terminal {
             self.cursor_row += 1;
         } else {
             let line = self.lines.remove(0);
-            self.scrollback.push_back(line);
-            while self.scrollback.len() > SCROLLBACK_LIMIT {
-                self.scrollback.pop_front();
+            if self.saved_main_screen.is_none() {
+                self.scrollback.push_back(line);
+                while self.scrollback.len() > SCROLLBACK_LIMIT {
+                    self.scrollback.pop_front();
+                }
             }
             self.lines.push(vec![Cell::default(); self.columns]);
+        }
+    }
+
+    fn set_alternate_screen(&mut self, enabled: bool) {
+        if enabled && self.saved_main_screen.is_none() {
+            let main_screen = std::mem::replace(
+                &mut self.lines,
+                vec![vec![Cell::default(); self.columns]; self.rows],
+            );
+            self.saved_main_screen = Some((main_screen, self.cursor_row, self.cursor_column));
+            self.cursor_row = 0;
+            self.cursor_column = 0;
+        } else if !enabled {
+            if let Some((main_screen, row, column)) = self.saved_main_screen.take() {
+                self.lines = main_screen;
+                self.cursor_row = row.min(self.rows - 1);
+                self.cursor_column = column.min(self.columns - 1);
+            }
         }
     }
 
@@ -359,6 +397,9 @@ impl Perform for Terminal {
             'h' | 'l' if intermediates.contains(&b'?') => {
                 if values.contains(&25) {
                     self.cursor_visible = action == 'h';
+                }
+                if values.iter().any(|value| matches!(value, 47 | 1047 | 1049)) {
+                    self.set_alternate_screen(action == 'h');
                 }
             }
             _ => {}

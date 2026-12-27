@@ -25,7 +25,7 @@ impl ShellPty {
 
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned());
         let mut command = CommandBuilder::new(shell);
-        command.env("TERM", "underterm-256color");
+        command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
         let child = pair.slave.spawn_command(command).context("spawn shell")?;
         let mut reader = pair.master.try_clone_reader().context("clone PTY reader")?;
