@@ -45,6 +45,7 @@ fn main() -> Result<()> {
     let mut clipboard = arboard::Clipboard::new().ok();
     let mut pointer_position = (0.0, 0.0);
     let mut selecting = false;
+    let mut ignore_mouse_release = false;
     let mut config_snapshot = Settings::file_snapshot();
     let mut next_config_check = Instant::now() + Duration::from_secs(1);
 
@@ -83,11 +84,25 @@ fn main() -> Result<()> {
                     button: MouseButton::Left,
                     ..
                 } => {
+                    if state == ElementState::Released && ignore_mouse_release {
+                        ignore_mouse_release = false;
+                        return;
+                    }
                     let (row, column) = renderer.cell_at(
                         pointer_position.0,
                         pointer_position.1,
                         &terminal,
                     );
+                    if state == ElementState::Pressed && modifiers.control_key() {
+                        if let Some(link) = terminal.link_at(row, column).map(str::to_owned) {
+                            if let Err(error) = open::that_detached(link) {
+                                eprintln!("underterm.rs: could not open link: {error}");
+                            }
+                            selecting = false;
+                            ignore_mouse_release = true;
+                            return;
+                        }
+                    }
                     match state {
                         ElementState::Pressed => {
                             terminal.begin_selection(row, column);
