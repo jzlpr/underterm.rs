@@ -27,7 +27,7 @@ cargo run --release
 
 The first launch uses the first installed monospace font selected by `fontdb`. Until this port ships its own terminfo entry, the PTY reports `TERM=xterm-256color` and `COLORTERM=truecolor`.
 
-Copy `data/config` to `~/.config/underterm/config` to set the startup options. `UNDERTERM_CONFIG` can point at a different file. Settings currently load when the terminal starts; live reload is planned separately.
+Copy `data/config` to `~/.config/underterm/config` to set the startup options. `UNDERTERM_CONFIG` can point at a different file. The file is checked once a second: font size, window dimensions, scrollback length, and wheel speed update in an open window. A shell change applies when a new terminal starts.
 
 ## Port plan
 

@@ -61,6 +61,21 @@ impl Renderer {
         )
     }
 
+    pub fn set_font_size(&mut self, font_size: f32) {
+        if !font_size.is_finite() || !(6.0..=48.0).contains(&font_size) {
+            return;
+        }
+        let metrics = self.font.metrics('M', font_size);
+        let Some(line) = self.font.horizontal_line_metrics(font_size) else {
+            return;
+        };
+        self.font_size = font_size;
+        self.cell_width = metrics.advance_width.ceil().max(1.0) as usize;
+        self.cell_height = line.new_line_size.ceil().max(1.0) as usize;
+        self.baseline = line.ascent.ceil().max(1.0) as usize;
+        self.glyphs.clear();
+    }
+
     pub fn grid_size(&self, width: u32, height: u32) -> (usize, usize) {
         let columns = (width as usize).saturating_sub(PADDING * 2) / self.cell_width;
         let rows = (height as usize).saturating_sub(PADDING * 2) / self.cell_height;

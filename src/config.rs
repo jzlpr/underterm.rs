@@ -25,6 +25,10 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub fn file_snapshot() -> Option<Vec<u8>> {
+        fs::read(config_path()?).ok()
+    }
+
     pub fn load() -> Self {
         let Some(path) = config_path() else {
             return Self::default();

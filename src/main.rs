@@ -9,6 +9,7 @@ use pty::ShellPty;
 use renderer::Renderer;
 use std::num::NonZeroU32;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use terminal::Terminal;
 use winit::dpi::PhysicalSize;
 use winit::event::{ElementState, Event, MouseButton, MouseScrollDelta, WindowEvent};
@@ -17,7 +18,7 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::Window;
 
 fn main() -> Result<()> {
-    let settings = Settings::load();
+    let mut settings = Settings::load();
     let event_loop = EventLoop::new().context("create event loop")?;
     let mut renderer = Renderer::new(settings.font_size).context("load a monospace font")?;
     let (window_width, window_height) = renderer.window_size(settings.columns, settings.rows);
@@ -39,14 +40,16 @@ fn main() -> Result<()> {
     let mut terminal = Terminal::new(rows, columns, settings.scrollback);
     let mut shell = ShellPty::spawn(rows, columns, settings.shell.as_deref())
         .context("start shell in a PTY")?;
-    let wheel_lines = settings.wheel_lines;
+    let mut wheel_lines = settings.wheel_lines;
     let mut modifiers = ModifiersState::default();
     let mut clipboard = arboard::Clipboard::new().ok();
     let mut pointer_position = (0.0, 0.0);
     let mut selecting = false;
+    let mut config_snapshot = Settings::file_snapshot();
+    let mut next_config_check = Instant::now() + Duration::from_secs(1);
 
     event_loop.run(move |event, target| {
-        target.set_control_flow(ControlFlow::Wait);
+        target.set_control_flow(ControlFlow::WaitUntil(next_config_check));
         match event {
             Event::WindowEvent { window_id, event } if window_id == window.id() => match event {
                 WindowEvent::CloseRequested => target.exit(),
@@ -181,6 +184,30 @@ fn main() -> Result<()> {
                 _ => {}
             },
             Event::AboutToWait => {
+                let now = Instant::now();
+                if now >= next_config_check {
+                    next_config_check = now + Duration::from_secs(1);
+                    let current_snapshot = Settings::file_snapshot();
+                    if current_snapshot != config_snapshot {
+                        config_snapshot = current_snapshot;
+                        let updated = Settings::load();
+                        let font_changed = updated.font_size != settings.font_size;
+                        let size_changed =
+                            updated.columns != settings.columns || updated.rows != settings.rows;
+                        settings = updated;
+                        wheel_lines = settings.wheel_lines;
+                        terminal.set_scrollback_limit(settings.scrollback);
+                        if font_changed {
+                            renderer.set_font_size(settings.font_size);
+                        }
+                        if font_changed || size_changed {
+                            let (width, height) =
+                                renderer.window_size(settings.columns, settings.rows);
+                            let _ = window.request_inner_size(PhysicalSize::new(width, height));
+                        }
+                        window.request_redraw();
+                    }
+                }
                 let mut changed = false;
                 while let Some(bytes) = shell.try_read() {
                     terminal.feed(&bytes);
