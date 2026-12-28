@@ -395,13 +395,17 @@ impl Terminal {
     }
 
     pub fn paste_bytes(&self, text: &str) -> Vec<u8> {
+        self.paste_raw_bytes(text.as_bytes())
+    }
+
+    pub fn paste_raw_bytes(&self, text: &[u8]) -> Vec<u8> {
         if self.bracketed_paste {
             let mut bytes = b"\x1b[200~".to_vec();
-            bytes.extend_from_slice(text.as_bytes());
+            bytes.extend_from_slice(text);
             bytes.extend_from_slice(b"\x1b[201~");
             bytes
         } else {
-            text.as_bytes().to_vec()
+            text.to_vec()
         }
     }
 
