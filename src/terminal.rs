@@ -11,7 +11,9 @@ pub struct Cell {
     pub foreground: u32,
     pub background: u32,
     pub bold: bool,
+    pub faint: bool,
     pub underline: bool,
+    pub strikethrough: bool,
     pub inverse: bool,
     pub link_id: Option<usize>,
 }
@@ -49,7 +51,9 @@ impl Default for Cell {
             foreground: DEFAULT_FG,
             background: DEFAULT_BG,
             bold: false,
+            faint: false,
             underline: false,
+            strikethrough: false,
             inverse: false,
             link_id: None,
         }
@@ -61,7 +65,9 @@ struct Attributes {
     foreground: u32,
     background: u32,
     bold: bool,
+    faint: bool,
     underline: bool,
+    strikethrough: bool,
     inverse: bool,
 }
 
@@ -71,7 +77,9 @@ impl Default for Attributes {
             foreground: DEFAULT_FG,
             background: DEFAULT_BG,
             bold: false,
+            faint: false,
             underline: false,
+            strikethrough: false,
             inverse: false,
         }
     }
@@ -715,7 +723,9 @@ impl Terminal {
             foreground: self.attributes.foreground,
             background: self.attributes.background,
             bold: self.attributes.bold,
+            faint: self.attributes.faint,
             underline: self.attributes.underline,
+            strikethrough: self.attributes.strikethrough,
             inverse: self.attributes.inverse,
             link_id: self.active_link,
         }
@@ -800,7 +810,9 @@ impl Terminal {
             foreground: self.attributes.foreground,
             background: self.attributes.background,
             bold: self.attributes.bold,
+            faint: self.attributes.faint,
             underline: self.attributes.underline,
+            strikethrough: self.attributes.strikethrough,
             inverse: self.attributes.inverse,
             link_id: self.active_link,
         };
@@ -962,9 +974,15 @@ impl Terminal {
             match params[index] {
                 0 => self.attributes = Attributes::default(),
                 1 => self.attributes.bold = true,
+                2 => self.attributes.faint = true,
+                9 => self.attributes.strikethrough = true,
                 4 => self.attributes.underline = true,
                 7 => self.attributes.inverse = true,
-                22 => self.attributes.bold = false,
+                22 => {
+                    self.attributes.bold = false;
+                    self.attributes.faint = false;
+                }
+                29 => self.attributes.strikethrough = false,
                 24 => self.attributes.underline = false,
                 27 => self.attributes.inverse = false,
                 30..=37 => self.attributes.foreground = ansi_color(params[index] - 30, false),
@@ -1220,7 +1238,9 @@ fn is_default_blank(cell: Cell) -> bool {
         && cell.foreground == DEFAULT_FG
         && cell.background == DEFAULT_BG
         && !cell.bold
+        && !cell.faint
         && !cell.underline
+        && !cell.strikethrough
         && !cell.inverse
         && cell.link_id.is_none()
 }

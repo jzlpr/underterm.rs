@@ -100,6 +100,9 @@ impl Renderer {
                 } else {
                     (cell.foreground, cell.background)
                 };
+                if cell.faint {
+                    foreground = dim_color(foreground, background);
+                }
                 if terminal.is_selected(row, column) {
                     foreground = 0x0011_1318;
                     background = 0x006d_a8ff;
@@ -141,6 +144,18 @@ impl Renderer {
                         height,
                         left,
                         top + self.cell_height.saturating_sub(2),
+                        self.cell_width,
+                        1,
+                        foreground,
+                    );
+                }
+                if cell.strikethrough {
+                    fill_rect(
+                        pixels,
+                        width,
+                        height,
+                        left,
+                        top + self.cell_height / 2,
                         self.cell_width,
                         1,
                         foreground,
@@ -254,6 +269,13 @@ fn fill_rect(
         let end = py * width + right;
         pixels[start..end].fill(color);
     }
+}
+
+fn dim_color(foreground: u32, background: u32) -> u32 {
+    let dim_channel = |shift: u32| {
+        ((((foreground >> shift) & 0xff_u32) + ((background >> shift) & 0xff_u32)) / 2) << shift
+    };
+    dim_channel(16) | dim_channel(8) | dim_channel(0)
 }
 
 fn blend_pixel(pixels: &mut [u32], width: usize, x: usize, y: usize, color: u32, alpha: u32) {
