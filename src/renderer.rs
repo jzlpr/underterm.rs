@@ -26,7 +26,18 @@ impl Renderer {
                 stretch: Stretch::Normal,
                 style: Style::Normal,
             })
-            .ok_or_else(|| anyhow!("no installed monospace font was found"))?;
+            .or_else(|| {
+                database
+                    .faces()
+                    .find(|face| {
+                        face.monospaced
+                            && face.style == Style::Normal
+                            && face.weight == Weight::NORMAL
+                    })
+                    .or_else(|| database.faces().find(|face| face.monospaced))
+                    .map(|face| face.id)
+            })
+            .ok_or_else(|| anyhow!("no monospace face was found in the scanned system fonts"))?;
         let font = database
             .with_face_data(id, |bytes, face_index| {
                 Font::from_bytes(
