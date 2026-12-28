@@ -85,6 +85,7 @@ pub struct Terminal {
     line_wrapped: Vec<bool>,
     scrollback: VecDeque<Vec<Cell>>,
     scrollback_wrapped: VecDeque<bool>,
+    prompt_marks: VecDeque<usize>,
     view_offset: usize,
     saved_main_screen: Option<(Vec<Vec<Cell>>, Vec<bool>, usize, usize)>,
     cursor_row: usize,
@@ -117,6 +118,7 @@ impl Terminal {
             line_wrapped: vec![false; rows],
             scrollback: VecDeque::new(),
             scrollback_wrapped: VecDeque::new(),
+            prompt_marks: VecDeque::new(),
             view_offset: 0,
             saved_main_screen: None,
             cursor_row: 0,
@@ -356,15 +358,66 @@ impl Terminal {
         self.selection = None;
     }
 
+    pub fn jump_prompt(&mut self, older: bool) -> bool {
+        if self.saved_main_screen.is_some() || self.prompt_marks.is_empty() {
+            return false;
+        }
+        let current_bottom = self.scrollback.len() + self.rows - 1 - self.view_offset;
+        let target = if older {
+            self.prompt_marks
+                .iter()
+                .copied()
+                .filter(|row| *row < current_bottom)
+                .next_back()
+        } else {
+            self.prompt_marks
+                .iter()
+                .copied()
+                .find(|row| *row > current_bottom)
+        };
+        let Some(target) = target else {
+            return false;
+        };
+        self.view_offset = self
+            .scrollback
+            .len()
+            .saturating_add(self.rows)
+            .saturating_sub(1)
+            .saturating_sub(target)
+            .min(self.scrollback.len());
+        self.selection = None;
+        true
+    }
+
     pub fn set_scrollback_limit(&mut self, limit: usize) {
         self.scrollback_limit = limit;
-        while self.scrollback.len() > self.scrollback_limit {
-            self.scrollback.pop_front();
-            self.scrollback_wrapped.pop_front();
-        }
+        self.trim_scrollback();
         self.view_offset = self.view_offset.min(self.scrollback.len());
         if self.search.is_some() {
             self.refresh_search();
+        }
+    }
+
+    fn trim_scrollback(&mut self) {
+        while self.scrollback.len() > self.scrollback_limit {
+            self.scrollback.pop_front();
+            self.scrollback_wrapped.pop_front();
+            while self.prompt_marks.front() == Some(&0) {
+                self.prompt_marks.pop_front();
+            }
+            for mark in &mut self.prompt_marks {
+                *mark -= 1;
+            }
+        }
+    }
+
+    fn mark_prompt(&mut self) {
+        if self.saved_main_screen.is_some() {
+            return;
+        }
+        let row = self.scrollback.len() + self.cursor_row;
+        if self.prompt_marks.back() != Some(&row) {
+            self.prompt_marks.push_back(row);
         }
     }
 
@@ -420,10 +473,7 @@ impl Terminal {
                 main_wrapped.extend((main_wrapped.len()..rows).map(|_| false));
             }
         }
-        while self.scrollback.len() > self.scrollback_limit {
-            self.scrollback.pop_front();
-            self.scrollback_wrapped.pop_front();
-        }
+        self.trim_scrollback();
         self.view_offset = self.view_offset.min(self.scrollback.len());
         self.rows = rows;
         self.columns = columns;
@@ -440,6 +490,7 @@ impl Terminal {
             .collect();
         let cursor_absolute_row = self.scrollback.len() + self.cursor_row;
         let mut logical_lines: Vec<Vec<Cell>> = Vec::new();
+        let mut row_positions = Vec::new();
         let mut cursor_logical = (0, 0);
 
         for (row_index, (cells, wrapped)) in self
@@ -454,6 +505,7 @@ impl Terminal {
             }
             let logical_index = logical_lines.len() - 1;
             let logical = &mut logical_lines[logical_index];
+            row_positions.push((logical_index, logical.len()));
             if row_index == cursor_absolute_row {
                 cursor_logical = (logical_index, logical.len() + self.cursor_column);
             }
@@ -474,10 +526,12 @@ impl Terminal {
         }
 
         let mut reflowed = Vec::new();
+        let mut logical_starts = Vec::new();
         let mut cursor_reflowed_row = 0;
         let mut cursor_reflowed_column = 0;
         for (logical_index, logical) in logical_lines.iter().enumerate() {
             let start_row = reflowed.len();
+            logical_starts.push(start_row);
             if logical.is_empty() {
                 reflowed.push((vec![Cell::default(); columns], false));
             } else {
@@ -523,10 +577,17 @@ impl Terminal {
             self.lines.push(vec![Cell::default(); columns]);
             self.line_wrapped.push(false);
         }
-        while self.scrollback.len() > self.scrollback_limit {
-            self.scrollback.pop_front();
-            self.scrollback_wrapped.pop_front();
-        }
+        self.prompt_marks = self
+            .prompt_marks
+            .iter()
+            .filter_map(|old_row| {
+                let (logical_index, offset) = row_positions.get(*old_row).copied()?;
+                let logical = logical_lines.get(logical_index)?;
+                let row_count = logical.len().div_ceil(columns).max(1);
+                Some(logical_starts[logical_index] + (offset / columns).min(row_count - 1))
+            })
+            .collect();
+        self.trim_scrollback();
         self.cursor_row = cursor_reflowed_row
             .saturating_sub(screen_start)
             .min(rows - 1);
@@ -645,10 +706,7 @@ impl Terminal {
                 }
                 self.scrollback.push_back(line);
                 self.scrollback_wrapped.push_back(wrapped);
-                while self.scrollback.len() > self.scrollback_limit {
-                    self.scrollback.pop_front();
-                    self.scrollback_wrapped.pop_front();
-                }
+                self.trim_scrollback();
                 self.view_offset = self.view_offset.min(self.scrollback.len());
             }
             self.lines.push(vec![Cell::default(); self.columns]);
@@ -902,6 +960,15 @@ impl Perform for Terminal {
     }
 
     fn osc_dispatch(&mut self, params: &[&[u8]], _bell_terminated: bool) {
+        if params.first().is_some_and(|command| *command == b"133") {
+            if params
+                .get(1)
+                .is_some_and(|subcommand| subcommand.starts_with(b"A"))
+            {
+                self.mark_prompt();
+            }
+            return;
+        }
         if params.first().is_some_and(|command| *command == b"8") {
             let Some(uri) = params.get(2) else {
                 self.active_link = None;
