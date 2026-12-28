@@ -29,6 +29,7 @@ This is an incremental Rust port of the C project. The terminal core and everyda
 - Honors bracketed-paste mode when the running program enables it.
 - Reads startup settings for font size, window size, scrollback length, wheel speed, and shell.
 - Sends printable input, control keys, arrows, navigation keys, and terminal query replies.
+- Answers device status and cursor-position reports (`CSI 5n`, `CSI 6n`, and DEC-private `CSI ?6n`).
 
 ## Build and run
 
