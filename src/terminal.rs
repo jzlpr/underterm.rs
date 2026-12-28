@@ -421,6 +421,49 @@ impl Terminal {
         }
     }
 
+    fn adjust_prompt_marks_for_lines(&mut self, row: usize, count: usize, inserting: bool) {
+        let screen_start = self.scrollback.len();
+        let start = screen_start + row;
+        let screen_end = screen_start + self.rows;
+        let end = start + count;
+        self.prompt_marks = self
+            .prompt_marks
+            .iter()
+            .filter_map(|mark| {
+                if *mark < start || *mark >= screen_end {
+                    Some(*mark)
+                } else if inserting {
+                    mark.checked_add(count)
+                        .filter(|shifted| *shifted < screen_end)
+                } else if *mark < end {
+                    None
+                } else {
+                    Some(mark - count)
+                }
+            })
+            .collect();
+    }
+
+    fn adjust_prompt_marks_for_screen_scroll(&mut self, down: bool) {
+        let screen_start = self.scrollback.len();
+        let screen_end = screen_start + self.rows;
+        self.prompt_marks = self
+            .prompt_marks
+            .iter()
+            .filter_map(|mark| {
+                if *mark < screen_start || *mark >= screen_end {
+                    Some(*mark)
+                } else if down {
+                    mark.checked_add(1).filter(|shifted| *shifted < screen_end)
+                } else if *mark == screen_start {
+                    None
+                } else {
+                    Some(mark - 1)
+                }
+            })
+            .collect();
+    }
+
     pub fn drain_responses(&mut self) -> Vec<Vec<u8>> {
         std::mem::take(&mut self.responses)
     }
@@ -763,6 +806,77 @@ impl Terminal {
         self.line_wrapped.fill(false);
     }
 
+    fn insert_characters(&mut self, count: usize) {
+        let count = count.min(self.columns - self.cursor_column);
+        let blank = self.blank_cell();
+        let line = &mut self.lines[self.cursor_row];
+        line.copy_within(
+            self.cursor_column..self.columns - count,
+            self.cursor_column + count,
+        );
+        line[self.cursor_column..self.cursor_column + count].fill(blank);
+    }
+
+    fn delete_characters(&mut self, count: usize) {
+        let count = count.min(self.columns - self.cursor_column);
+        let blank = self.blank_cell();
+        let line = &mut self.lines[self.cursor_row];
+        line.copy_within(self.cursor_column + count..self.columns, self.cursor_column);
+        line[self.columns - count..].fill(blank);
+    }
+
+    fn erase_characters(&mut self, count: usize) {
+        let end = self.cursor_column.saturating_add(count).min(self.columns);
+        let blank = self.blank_cell();
+        self.lines[self.cursor_row][self.cursor_column..end].fill(blank);
+    }
+
+    fn insert_lines(&mut self, count: usize) {
+        let count = count.min(self.rows - self.cursor_row);
+        self.adjust_prompt_marks_for_lines(self.cursor_row, count, true);
+        let blank = vec![Cell::default(); self.columns];
+        for _ in 0..count {
+            self.lines.insert(self.cursor_row, blank.clone());
+            self.lines.pop();
+            self.line_wrapped.insert(self.cursor_row, false);
+            self.line_wrapped.pop();
+        }
+    }
+
+    fn delete_lines(&mut self, count: usize) {
+        let count = count.min(self.rows - self.cursor_row);
+        self.adjust_prompt_marks_for_lines(self.cursor_row, count, false);
+        let blank = vec![Cell::default(); self.columns];
+        for _ in 0..count {
+            self.lines.remove(self.cursor_row);
+            self.lines.push(blank.clone());
+            self.line_wrapped.remove(self.cursor_row);
+            self.line_wrapped.push(false);
+        }
+    }
+
+    fn scroll_screen_up(&mut self, count: usize) {
+        let count = count.min(self.rows);
+        for _ in 0..count {
+            self.adjust_prompt_marks_for_screen_scroll(false);
+            self.lines.remove(0);
+            self.lines.push(vec![Cell::default(); self.columns]);
+            self.line_wrapped.remove(0);
+            self.line_wrapped.push(false);
+        }
+    }
+
+    fn scroll_screen_down(&mut self, count: usize) {
+        let count = count.min(self.rows);
+        for _ in 0..count {
+            self.adjust_prompt_marks_for_screen_scroll(true);
+            self.lines.pop();
+            self.lines.insert(0, vec![Cell::default(); self.columns]);
+            self.line_wrapped.pop();
+            self.line_wrapped.insert(0, false);
+        }
+    }
+
     fn handle_sgr(&mut self, params: &[u16]) {
         if params.is_empty() {
             self.attributes = Attributes::default();
@@ -879,6 +993,7 @@ impl Perform for Terminal {
                     let blank = self.blank_cell();
                     for row in 0..self.cursor_row {
                         self.lines[row].fill(blank);
+                        self.line_wrapped[row] = false;
                     }
                     self.clear_line_to_cursor();
                 }
@@ -887,6 +1002,7 @@ impl Perform for Terminal {
                     let blank = self.blank_cell();
                     for row in self.cursor_row + 1..self.rows {
                         self.lines[row].fill(blank);
+                        self.line_wrapped[row] = false;
                     }
                 }
             },
@@ -899,6 +1015,13 @@ impl Perform for Terminal {
                 }
                 _ => self.clear_line_from_cursor(),
             },
+            '@' => self.insert_characters(first),
+            'P' => self.delete_characters(first),
+            'X' => self.erase_characters(first),
+            'L' => self.insert_lines(first),
+            'M' => self.delete_lines(first),
+            'S' => self.scroll_screen_up(first),
+            'T' => self.scroll_screen_down(first),
             'm' => self.handle_sgr(&values),
             's' => self.saved_cursor = (self.cursor_row, self.cursor_column),
             'u' => {
