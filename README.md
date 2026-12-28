@@ -2,7 +2,7 @@
 
 An independent Rust reimplementation of [underterm](https://github.com/tarilka0gg/underterm), a small terminal emulator for Linux. It uses a native window, CPU-side text rendering and a pseudo-terminal for the shell.
 
-This is the first working slice of the port. It is intentionally much smaller than the C project: it does not yet implement Kitty graphics, a reflowing scrollback, selection and clipboard, search, settings reload, ligatures, Android, or all Wayland and X11 integrations.
+This is an incremental Rust port of the C project. The terminal core and everyday desktop features are being added in small, buildable steps; Kitty graphics, ligatures, Android, and some Wayland and X11 integrations remain to be ported.
 
 ## Current features
 
@@ -12,6 +12,7 @@ This is the first working slice of the port. It is intentionally much smaller th
 - Handles common cursor movement, erase, SGR colors (including indexed and true color), title changes, and cursor visibility.
 - Supports the alternate screen used by many full-screen terminal programs.
 - Retains up to 10,000 rows when output scrolls and lets the mouse wheel browse that history.
+- Reflows soft-wrapped output and scrollback when the window width changes, while keeping hard line breaks intact.
 - Selects text with the mouse, copies on release or with `Ctrl+Shift+C`, and pastes with `Ctrl+Shift+V`.
 - Searches scrollback as you type with `Ctrl+Shift+F`; Enter and Shift+Enter move through older and newer matches.
 - Underlines OSC 8 links and opens HTTP, HTTPS, and mail links with `Ctrl`+click.
@@ -36,7 +37,7 @@ Copy `data/config` to `~/.config/underterm/config` to set the startup options. `
 ## Port plan
 
 1. Make the terminal grid and escape-sequence handling reliable, including alternate screen and wrapping.
-2. Add scrollback reflow, selection, clipboard, and a settings file.
+2. Add reliable terminal input, scrollback, selection, clipboard, and settings behavior.
 3. Port the Kitty graphics protocol and under-text image layer.
 4. Tune input latency and memory use against the C version.
 5. Add packaging and platform-specific integrations after the core is stable.

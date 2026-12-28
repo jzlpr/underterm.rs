@@ -82,9 +82,11 @@ pub struct Terminal {
     columns: usize,
     scrollback_limit: usize,
     lines: Vec<Vec<Cell>>,
+    line_wrapped: Vec<bool>,
     scrollback: VecDeque<Vec<Cell>>,
+    scrollback_wrapped: VecDeque<bool>,
     view_offset: usize,
-    saved_main_screen: Option<(Vec<Vec<Cell>>, usize, usize)>,
+    saved_main_screen: Option<(Vec<Vec<Cell>>, Vec<bool>, usize, usize)>,
     cursor_row: usize,
     cursor_column: usize,
     saved_cursor: (usize, usize),
@@ -112,7 +114,9 @@ impl Terminal {
             columns,
             scrollback_limit,
             lines: vec![vec![Cell::default(); columns]; rows],
+            line_wrapped: vec![false; rows],
             scrollback: VecDeque::new(),
+            scrollback_wrapped: VecDeque::new(),
             view_offset: 0,
             saved_main_screen: None,
             cursor_row: 0,
@@ -356,6 +360,7 @@ impl Terminal {
         self.scrollback_limit = limit;
         while self.scrollback.len() > self.scrollback_limit {
             self.scrollback.pop_front();
+            self.scrollback_wrapped.pop_front();
         }
         self.view_offset = self.view_offset.min(self.scrollback.len());
         if self.search.is_some() {
@@ -371,6 +376,10 @@ impl Terminal {
         self.selection = None;
         let rows = rows.max(1);
         let columns = columns.max(1);
+        if columns != self.columns && self.saved_main_screen.is_none() {
+            self.reflow(columns, rows);
+            return;
+        }
         if columns != self.columns {
             for line in &mut self.lines {
                 line.resize(columns, Cell::default());
@@ -378,7 +387,7 @@ impl Terminal {
             for line in &mut self.scrollback {
                 line.resize(columns, Cell::default());
             }
-            if let Some((main_screen, _, _)) = &mut self.saved_main_screen {
+            if let Some((main_screen, _, _, _)) = &mut self.saved_main_screen {
                 for line in main_screen {
                     line.resize(columns, Cell::default());
                 }
@@ -387,33 +396,147 @@ impl Terminal {
         if rows > self.rows {
             self.lines
                 .extend((self.rows..rows).map(|_| vec![Cell::default(); columns]));
+            self.line_wrapped.extend((self.rows..rows).map(|_| false));
         } else if rows < self.rows {
             let remove = self.rows - rows;
             for _ in 0..remove {
                 if !self.lines.is_empty() {
                     let line = self.lines.remove(0);
+                    let wrapped = self.line_wrapped.remove(0);
                     if self.saved_main_screen.is_none() {
                         self.scrollback.push_back(line);
+                        self.scrollback_wrapped.push_back(wrapped);
                     }
                 }
             }
         }
-        if let Some((main_screen, _, _)) = &mut self.saved_main_screen {
+        if let Some((main_screen, main_wrapped, _, _)) = &mut self.saved_main_screen {
             if main_screen.len() > rows {
                 main_screen.truncate(rows);
+                main_wrapped.truncate(rows);
             } else {
                 main_screen
                     .extend((main_screen.len()..rows).map(|_| vec![Cell::default(); columns]));
+                main_wrapped.extend((main_wrapped.len()..rows).map(|_| false));
             }
         }
         while self.scrollback.len() > self.scrollback_limit {
             self.scrollback.pop_front();
+            self.scrollback_wrapped.pop_front();
         }
         self.view_offset = self.view_offset.min(self.scrollback.len());
         self.rows = rows;
         self.columns = columns;
         self.cursor_row = self.cursor_row.min(rows - 1);
         self.cursor_column = self.cursor_column.min(columns - 1);
+    }
+
+    fn reflow(&mut self, columns: usize, rows: usize) {
+        let all_wrapped: Vec<bool> = self
+            .scrollback_wrapped
+            .iter()
+            .chain(self.line_wrapped.iter())
+            .copied()
+            .collect();
+        let cursor_absolute_row = self.scrollback.len() + self.cursor_row;
+        let mut logical_lines: Vec<Vec<Cell>> = Vec::new();
+        let mut cursor_logical = (0, 0);
+
+        for (row_index, (cells, wrapped)) in self
+            .scrollback
+            .iter()
+            .chain(self.lines.iter())
+            .zip(all_wrapped.iter())
+            .enumerate()
+        {
+            if row_index == 0 || !all_wrapped[row_index - 1] {
+                logical_lines.push(Vec::new());
+            }
+            let logical_index = logical_lines.len() - 1;
+            let logical = &mut logical_lines[logical_index];
+            if row_index == cursor_absolute_row {
+                cursor_logical = (logical_index, logical.len() + self.cursor_column);
+            }
+
+            let mut used = cells.len();
+            if !wrapped {
+                while used > 0 && is_default_blank(cells[used - 1]) {
+                    used -= 1;
+                }
+            }
+            if row_index == cursor_absolute_row {
+                used = used.max(self.cursor_column + 1).min(cells.len());
+            }
+            logical.extend_from_slice(&cells[..used]);
+        }
+        if logical_lines.is_empty() {
+            logical_lines.push(Vec::new());
+        }
+
+        let mut reflowed = Vec::new();
+        let mut cursor_reflowed_row = 0;
+        let mut cursor_reflowed_column = 0;
+        for (logical_index, logical) in logical_lines.iter().enumerate() {
+            let start_row = reflowed.len();
+            if logical.is_empty() {
+                reflowed.push((vec![Cell::default(); columns], false));
+            } else {
+                for (segment_index, chunk) in logical.chunks(columns).enumerate() {
+                    let mut line = vec![Cell::default(); columns];
+                    line[..chunk.len()].copy_from_slice(chunk);
+                    reflowed.push((line, (segment_index + 1) * columns < logical.len()));
+                }
+            }
+            if logical_index == cursor_logical.0 {
+                let offset = cursor_logical.1;
+                let row_offset = (offset / columns).min(reflowed.len() - start_row - 1);
+                cursor_reflowed_row = start_row + row_offset;
+                cursor_reflowed_column = (offset % columns).min(columns - 1);
+            }
+        }
+
+        let total_rows = reflowed.len();
+        let mut screen_start = total_rows.saturating_sub(rows);
+        if cursor_reflowed_row < screen_start {
+            screen_start = cursor_reflowed_row;
+        }
+        if total_rows > rows {
+            screen_start = screen_start.min(total_rows - rows);
+        } else {
+            screen_start = 0;
+        }
+
+        self.scrollback.clear();
+        self.scrollback_wrapped.clear();
+        self.lines.clear();
+        self.line_wrapped.clear();
+        for (index, (line, wrapped)) in reflowed.into_iter().enumerate() {
+            if index < screen_start {
+                self.scrollback.push_back(line);
+                self.scrollback_wrapped.push_back(wrapped);
+            } else if index < screen_start + rows {
+                self.lines.push(line);
+                self.line_wrapped.push(wrapped);
+            }
+        }
+        while self.lines.len() < rows {
+            self.lines.push(vec![Cell::default(); columns]);
+            self.line_wrapped.push(false);
+        }
+        while self.scrollback.len() > self.scrollback_limit {
+            self.scrollback.pop_front();
+            self.scrollback_wrapped.pop_front();
+        }
+        self.cursor_row = cursor_reflowed_row
+            .saturating_sub(screen_start)
+            .min(rows - 1);
+        self.cursor_column = cursor_reflowed_column;
+        self.rows = rows;
+        self.columns = columns;
+        self.view_offset = 0;
+        if self.search.is_some() {
+            self.refresh_search();
+        }
     }
 
     fn blank_cell(&self) -> Cell {
@@ -489,6 +612,7 @@ impl Terminal {
     fn put_character(&mut self, character: char) {
         let width = UnicodeWidthChar::width(character).unwrap_or(1).max(1);
         if self.cursor_column + width > self.columns {
+            self.line_wrapped[self.cursor_row] = true;
             self.line_feed();
             self.cursor_column = 0;
         }
@@ -513,18 +637,22 @@ impl Terminal {
             self.cursor_row += 1;
         } else {
             let line = self.lines.remove(0);
+            let wrapped = self.line_wrapped.remove(0);
             self.selection = None;
             if self.saved_main_screen.is_none() {
                 if self.view_offset > 0 {
                     self.view_offset = self.view_offset.saturating_add(1);
                 }
                 self.scrollback.push_back(line);
+                self.scrollback_wrapped.push_back(wrapped);
                 while self.scrollback.len() > self.scrollback_limit {
                     self.scrollback.pop_front();
+                    self.scrollback_wrapped.pop_front();
                 }
                 self.view_offset = self.view_offset.min(self.scrollback.len());
             }
             self.lines.push(vec![Cell::default(); self.columns]);
+            self.line_wrapped.push(false);
         }
     }
 
@@ -534,13 +662,20 @@ impl Terminal {
                 &mut self.lines,
                 vec![vec![Cell::default(); self.columns]; self.rows],
             );
-            self.saved_main_screen = Some((main_screen, self.cursor_row, self.cursor_column));
+            let main_wrapped = std::mem::replace(&mut self.line_wrapped, vec![false; self.rows]);
+            self.saved_main_screen = Some((
+                main_screen,
+                main_wrapped,
+                self.cursor_row,
+                self.cursor_column,
+            ));
             self.cursor_row = 0;
             self.cursor_column = 0;
             self.view_offset = 0;
         } else if !enabled {
-            if let Some((main_screen, row, column)) = self.saved_main_screen.take() {
+            if let Some((main_screen, main_wrapped, row, column)) = self.saved_main_screen.take() {
                 self.lines = main_screen;
+                self.line_wrapped = main_wrapped;
                 self.cursor_row = row.min(self.rows - 1);
                 self.cursor_column = column.min(self.columns - 1);
             }
@@ -548,6 +683,7 @@ impl Terminal {
     }
 
     fn clear_line_from_cursor(&mut self) {
+        self.line_wrapped[self.cursor_row] = false;
         let blank = self.blank_cell();
         for cell in &mut self.lines[self.cursor_row][self.cursor_column..] {
             *cell = blank;
@@ -566,6 +702,7 @@ impl Terminal {
         for line in &mut self.lines {
             line.fill(blank);
         }
+        self.line_wrapped.fill(false);
     }
 
     fn handle_sgr(&mut self, params: &[u16]) {
@@ -700,6 +837,7 @@ impl Perform for Terminal {
                 2 => {
                     let blank = self.blank_cell();
                     self.lines[self.cursor_row].fill(blank);
+                    self.line_wrapped[self.cursor_row] = false;
                 }
                 _ => self.clear_line_from_cursor(),
             },
@@ -797,6 +935,16 @@ impl Perform for Terminal {
             }
         }
     }
+}
+
+fn is_default_blank(cell: Cell) -> bool {
+    cell.character == ' '
+        && cell.foreground == DEFAULT_FG
+        && cell.background == DEFAULT_BG
+        && !cell.bold
+        && !cell.underline
+        && !cell.inverse
+        && cell.link_id.is_none()
 }
 
 fn ansi_color(index: u16, bright: bool) -> u32 {
