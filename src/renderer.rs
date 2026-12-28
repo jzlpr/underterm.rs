@@ -90,6 +90,41 @@ impl Renderer {
         (row, column)
     }
 
+    pub fn scrollbar_offset_at(
+        &self,
+        x: f64,
+        y: f64,
+        width: usize,
+        height: usize,
+        terminal: &Terminal,
+    ) -> Option<usize> {
+        let bar_left = width.saturating_sub(10);
+        (x >= bar_left as f64 && self.scrollbar_offset_from_y(y, height, terminal).is_some())
+            .then(|| self.scrollbar_offset_from_y(y, height, terminal))
+            .flatten()
+    }
+
+    pub fn scrollbar_offset_from_y(
+        &self,
+        y: f64,
+        height: usize,
+        terminal: &Terminal,
+    ) -> Option<usize> {
+        let history = terminal.scrollback_len();
+        if history == 0 {
+            return None;
+        }
+        let track_top = PADDING;
+        let track_height = height.saturating_sub(PADDING * 2).max(1);
+        let y = (y as usize).clamp(track_top, track_top + track_height - 1);
+        let travel = track_height.saturating_sub(1);
+        if travel == 0 {
+            return Some(0);
+        }
+        let fraction = (y - track_top) as f64 / travel as f64;
+        Some(((1.0 - fraction) * history as f64).round() as usize)
+    }
+
     pub fn draw(&mut self, pixels: &mut [u32], width: usize, height: usize, terminal: &Terminal) {
         pixels.fill(0x0011_1318);
         for row in 0..terminal.rows() {
@@ -162,6 +197,39 @@ impl Renderer {
                     );
                 }
             }
+        }
+        if terminal.scrollback_len() > 0 {
+            let track_top = PADDING;
+            let track_height = height.saturating_sub(PADDING * 2).max(1);
+            let thumb_height = (track_height * terminal.rows()
+                / (terminal.rows() + terminal.scrollback_len()))
+            .max(8)
+            .min(track_height);
+            let travel = track_height - thumb_height;
+            let scrollback = terminal.scrollback_len();
+            let thumb_top = track_top
+                + (scrollback.saturating_sub(terminal.scrollback_offset()) * travel / scrollback);
+            let bar_left = width.saturating_sub(5);
+            fill_rect(
+                pixels,
+                width,
+                height,
+                bar_left,
+                track_top,
+                2,
+                track_height,
+                0x00303844,
+            );
+            fill_rect(
+                pixels,
+                width,
+                height,
+                bar_left.saturating_sub(1),
+                thumb_top,
+                4,
+                thumb_height,
+                0x008993a2,
+            );
         }
         if terminal.cursor_is_visible() {
             let (row, column) = terminal.cursor();

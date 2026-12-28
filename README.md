@@ -22,6 +22,7 @@ This is an incremental Rust port of the C project. The terminal core and everyda
 - Dropping files into the window inserts shell-quoted paths, including names with spaces and apostrophes.
 - Middle-click pastes clipboard text, respecting bracketed-paste mode.
 - `Shift+PageUp` and `Shift+PageDown` move through scrollback by one screen at a time.
+- A scrollbar at the right edge shows the scrollback position and can be clicked or dragged.
 - Searches scrollback as you type with `Ctrl+Shift+F`; Enter and Shift+Enter move through older and newer matches.
 - Records OSC 133 prompt marks and jumps to older or newer prompts with `Ctrl+Shift+Up` and `Ctrl+Shift+Down`.
 - Underlines OSC 8 links and opens HTTP, HTTPS, and mail links with `Ctrl`+click.

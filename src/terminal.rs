@@ -432,6 +432,22 @@ impl Terminal {
         self.selection = None;
     }
 
+    pub fn scrollback_len(&self) -> usize {
+        self.scrollback.len()
+    }
+
+    pub fn scrollback_offset(&self) -> usize {
+        self.view_offset
+    }
+
+    pub fn set_scrollback_offset(&mut self, offset: usize) {
+        if self.saved_main_screen.is_some() {
+            return;
+        }
+        self.view_offset = offset.min(self.scrollback.len());
+        self.selection = None;
+    }
+
     pub fn jump_prompt(&mut self, older: bool) -> bool {
         if self.saved_main_screen.is_some() || self.prompt_marks.is_empty() {
             return false;

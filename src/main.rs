@@ -93,6 +93,7 @@ fn main() -> Result<()> {
     let mut clipboard = arboard::Clipboard::new().ok();
     let mut pointer_position = (0.0, 0.0);
     let mut selecting = false;
+    let mut dragging_scrollbar = false;
     let mut last_click: Option<(Instant, usize, usize, u8)> = None;
     let mut ignore_mouse_release = false;
     let mut pressed_mouse_button = None;
@@ -184,6 +185,18 @@ fn main() -> Result<()> {
                         }
                         WindowEvent::CursorMoved { position, .. } => {
                             pointer_position = (position.x, position.y);
+                            if dragging_scrollbar {
+                                let size = window.inner_size();
+                                if let Some(offset) = renderer.scrollbar_offset_from_y(
+                                    position.y,
+                                    size.height as usize,
+                                    &terminal,
+                                ) {
+                                    terminal.set_scrollback_offset(offset);
+                                }
+                                window.request_redraw();
+                                return;
+                            }
                             let mode = terminal.mouse_tracking_mode();
                             if mode == 3 || (mode == 2 && pressed_mouse_button.is_some()) {
                                 let (row, column) =
@@ -219,6 +232,26 @@ fn main() -> Result<()> {
                             if state == ElementState::Released && ignore_mouse_release {
                                 ignore_mouse_release = false;
                                 return;
+                            }
+                            if state == ElementState::Released && dragging_scrollbar {
+                                dragging_scrollbar = false;
+                                window.request_redraw();
+                                return;
+                            }
+                            if state == ElementState::Pressed && button == MouseButton::Left {
+                                let size = window.inner_size();
+                                if let Some(offset) = renderer.scrollbar_offset_at(
+                                    pointer_position.0,
+                                    pointer_position.1,
+                                    size.width as usize,
+                                    size.height as usize,
+                                    &terminal,
+                                ) {
+                                    dragging_scrollbar = true;
+                                    terminal.set_scrollback_offset(offset);
+                                    window.request_redraw();
+                                    return;
+                                }
                             }
                             let (row, column) =
                                 renderer.cell_at(pointer_position.0, pointer_position.1, &terminal);
