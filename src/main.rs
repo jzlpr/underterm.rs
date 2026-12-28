@@ -17,6 +17,8 @@ use winit::event_loop::{ControlFlow, EventLoop};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::Window;
 
+const SYNCHRONIZED_OUTPUT_TIMEOUT: Duration = Duration::from_millis(120);
+
 fn main() -> Result<()> {
     let mut settings = Settings::load();
     let event_loop = EventLoop::new().context("create event loop")?;
@@ -49,9 +51,13 @@ fn main() -> Result<()> {
     let mut pressed_mouse_button = None;
     let mut config_snapshot = Settings::file_snapshot();
     let mut next_config_check = Instant::now() + Duration::from_secs(1);
+    let mut sync_output_deadline = None;
+    let mut pending_terminal_redraw = false;
 
     event_loop.run(move |event, target| {
-        target.set_control_flow(ControlFlow::WaitUntil(next_config_check));
+        let wake_at = sync_output_deadline
+            .map_or(next_config_check, |deadline: Instant| deadline.min(next_config_check));
+        target.set_control_flow(ControlFlow::WaitUntil(wake_at));
         match event {
             Event::WindowEvent { window_id, event } if window_id == window.id() => match event {
                 WindowEvent::CloseRequested => target.exit(),
@@ -265,6 +271,9 @@ fn main() -> Result<()> {
                     }
                 }
                 WindowEvent::RedrawRequested => {
+                    if terminal.synchronized_output() {
+                        return;
+                    }
                     let size = window.inner_size();
                     if size.width == 0 || size.height == 0 {
                         return;
@@ -338,8 +347,26 @@ fn main() -> Result<()> {
                     if let Some(title) = &terminal.title {
                         window.set_title(title);
                     }
+                    pending_terminal_redraw = true;
+                }
+                let now = Instant::now();
+                if terminal.synchronized_output() {
+                    let deadline = sync_output_deadline
+                        .get_or_insert(now + SYNCHRONIZED_OUTPUT_TIMEOUT);
+                    if now >= *deadline {
+                        terminal.end_synchronized_output();
+                        sync_output_deadline = None;
+                    }
+                } else {
+                    sync_output_deadline = None;
+                }
+                if !terminal.synchronized_output() && pending_terminal_redraw {
+                    pending_terminal_redraw = false;
                     window.request_redraw();
                 }
+                let wake_at = sync_output_deadline
+                    .map_or(next_config_check, |deadline: Instant| deadline.min(next_config_check));
+                target.set_control_flow(ControlFlow::WaitUntil(wake_at));
             }
             _ => {}
         }

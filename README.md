@@ -11,6 +11,7 @@ This is an incremental Rust port of the C project. The terminal core and everyda
 - Draws text with a system monospace font using CPU-rendered pixels.
 - Handles common cursor movement, erase, SGR colors (including indexed and true color), title changes, and cursor visibility.
 - Supports CSI insert, delete, erase, and scroll operations for characters and screen rows.
+- Honors DEC synchronized output (`?2026h` / `?2026l`) so full-screen redraws are presented together.
 - Supports the alternate screen used by many full-screen terminal programs.
 - Retains up to 10,000 rows when output scrolls and lets the mouse wheel browse that history.
 - Reflows soft-wrapped output and scrollback when the window width changes, while keeping hard line breaks intact.
