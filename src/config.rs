@@ -1,3 +1,4 @@
+use crate::terminal::CursorShape;
 use std::fs;
 use std::path::PathBuf;
 
@@ -12,6 +13,7 @@ pub struct Settings {
     pub cursor_blink: bool,
     pub cursor_blink_interval_ms: u64,
     pub double_click_time_ms: u64,
+    pub cursor_shape: CursorShape,
 }
 
 impl Default for Settings {
@@ -26,6 +28,7 @@ impl Default for Settings {
             cursor_blink: false,
             cursor_blink_interval_ms: 500,
             double_click_time_ms: 400,
+            cursor_shape: CursorShape::Underline,
         }
     }
 }
@@ -81,6 +84,21 @@ impl Settings {
                     .map(|milliseconds| settings.cursor_blink_interval_ms = milliseconds as u64),
                 "double-click-time" => parse_integer(value, 100, 1000)
                     .map(|milliseconds| settings.double_click_time_ms = milliseconds as u64),
+                "cursor-shape" => match value {
+                    "block" => {
+                        settings.cursor_shape = CursorShape::Block;
+                        Some(())
+                    }
+                    "underline" => {
+                        settings.cursor_shape = CursorShape::Underline;
+                        Some(())
+                    }
+                    "bar" => {
+                        settings.cursor_shape = CursorShape::Bar;
+                        Some(())
+                    }
+                    _ => None,
+                },
                 "shell" if !value.is_empty() => {
                     settings.shell = Some(value.to_owned());
                     Some(())
