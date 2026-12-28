@@ -17,6 +17,7 @@ This is an incremental Rust port of the C project. The terminal core and everyda
 - Retains up to 10,000 rows when output scrolls and lets the mouse wheel browse that history.
 - Reflows soft-wrapped output and scrollback when the window width changes, while keeping hard line breaks intact.
 - Selects text with the mouse, copies on release or with `Ctrl+Shift+C`, and pastes with `Ctrl+Shift+V`.
+- Double-clicks select a word and triple-clicks select its line; the double-click interval is configurable.
 - Searches scrollback as you type with `Ctrl+Shift+F`; Enter and Shift+Enter move through older and newer matches.
 - Records OSC 133 prompt marks and jumps to older or newer prompts with `Ctrl+Shift+Up` and `Ctrl+Shift+Down`.
 - Underlines OSC 8 links and opens HTTP, HTTPS, and mail links with `Ctrl`+click.

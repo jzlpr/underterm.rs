@@ -26,6 +26,7 @@ struct TextPosition {
 struct Selection {
     anchor: TextPosition,
     focus: TextPosition,
+    include_single: bool,
 }
 
 #[derive(Clone)]
@@ -216,6 +217,46 @@ impl Terminal {
         self.selection = Some(Selection {
             anchor: position,
             focus: position,
+            include_single: false,
+        });
+    }
+
+    pub fn select_word(&mut self, row: usize, column: usize) {
+        let position = self.clamp_position(row, column);
+        let is_delimiter = is_word_delimiter(self.cell(position.row, position.column).character);
+        let line = self.visible_line(position.row);
+        let mut start = position.column;
+        while start > 0 && is_word_delimiter(line[start - 1].character) == is_delimiter {
+            start -= 1;
+        }
+        let mut end = position.column;
+        while end + 1 < self.columns && is_word_delimiter(line[end + 1].character) == is_delimiter {
+            end += 1;
+        }
+        self.selection = Some(Selection {
+            anchor: TextPosition {
+                row: position.row,
+                column: start,
+            },
+            focus: TextPosition {
+                row: position.row,
+                column: end,
+            },
+            include_single: true,
+        });
+    }
+
+    pub fn select_line(&mut self, row: usize) {
+        let row = row.min(self.rows - 1);
+        let line = self.visible_line(row);
+        let end = line
+            .iter()
+            .rposition(|cell| cell.character != ' ')
+            .unwrap_or(0);
+        self.selection = Some(Selection {
+            anchor: TextPosition { row, column: 0 },
+            focus: TextPosition { row, column: end },
+            include_single: true,
         });
     }
 
@@ -324,7 +365,7 @@ impl Terminal {
 
     pub fn selected_text(&self) -> Option<String> {
         let selection = self.selection?;
-        if selection.anchor == selection.focus {
+        if selection.anchor == selection.focus && !selection.include_single {
             return None;
         }
         let (start, end) = if selection.anchor <= selection.focus {
@@ -680,6 +721,15 @@ impl Terminal {
         TextPosition {
             row: row.min(self.rows - 1),
             column: column.min(self.columns - 1),
+        }
+    }
+
+    fn visible_line(&self, row: usize) -> &[Cell] {
+        let absolute_row = self.scrollback.len() + row - self.view_offset;
+        if absolute_row < self.scrollback.len() {
+            &self.scrollback[absolute_row]
+        } else {
+            &self.lines[absolute_row - self.scrollback.len()]
         }
     }
 
@@ -1149,6 +1199,10 @@ impl Perform for Terminal {
             }
         }
     }
+}
+
+fn is_word_delimiter(character: char) -> bool {
+    character.is_whitespace() || matches!(character, '(' | ')' | ',')
 }
 
 fn is_default_blank(cell: Cell) -> bool {

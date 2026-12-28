@@ -92,6 +92,7 @@ fn main() -> Result<()> {
     let mut clipboard = arboard::Clipboard::new().ok();
     let mut pointer_position = (0.0, 0.0);
     let mut selecting = false;
+    let mut last_click: Option<(Instant, usize, usize, u8)> = None;
     let mut ignore_mouse_release = false;
     let mut pressed_mouse_button = None;
     let mut config_snapshot = Settings::file_snapshot();
@@ -257,8 +258,35 @@ fn main() -> Result<()> {
                             }
                             match state {
                                 ElementState::Pressed => {
-                                    terminal.begin_selection(row, column);
-                                    selecting = true;
+                                    let now = Instant::now();
+                                    let click_count = match last_click {
+                                        Some((previous, previous_row, previous_column, count))
+                                            if previous_row == row
+                                                && previous_column == column
+                                                && now.duration_since(previous)
+                                                    <= Duration::from_millis(
+                                                        settings.double_click_time_ms,
+                                                    ) =>
+                                        {
+                                            count % 3 + 1
+                                        }
+                                        _ => 1,
+                                    };
+                                    last_click = Some((now, row, column, click_count));
+                                    match click_count {
+                                        1 => {
+                                            terminal.begin_selection(row, column);
+                                            selecting = true;
+                                        }
+                                        2 => {
+                                            terminal.select_word(row, column);
+                                            selecting = false;
+                                        }
+                                        _ => {
+                                            terminal.select_line(row);
+                                            selecting = false;
+                                        }
+                                    }
                                 }
                                 ElementState::Released => {
                                     selecting = false;
