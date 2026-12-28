@@ -207,6 +207,16 @@ fn main() -> Result<()> {
                     }
                     let shortcut = if modifiers.control_key() && modifiers.shift_key() {
                         match &event.logical_key {
+                            Key::Named(NamedKey::ArrowUp) => {
+                                terminal.jump_prompt(true);
+                                window.request_redraw();
+                                true
+                            }
+                            Key::Named(NamedKey::ArrowDown) => {
+                                terminal.jump_prompt(false);
+                                window.request_redraw();
+                                true
+                            }
                             Key::Character(character) if character.eq_ignore_ascii_case("c") => {
                                 if let (Some(clipboard), Some(text)) =
                                     (clipboard.as_mut(), terminal.selected_text())

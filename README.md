@@ -15,6 +15,7 @@ This is an incremental Rust port of the C project. The terminal core and everyda
 - Reflows soft-wrapped output and scrollback when the window width changes, while keeping hard line breaks intact.
 - Selects text with the mouse, copies on release or with `Ctrl+Shift+C`, and pastes with `Ctrl+Shift+V`.
 - Searches scrollback as you type with `Ctrl+Shift+F`; Enter and Shift+Enter move through older and newer matches.
+- Records OSC 133 prompt marks and jumps to older or newer prompts with `Ctrl+Shift+Up` and `Ctrl+Shift+Down`.
 - Underlines OSC 8 links and opens HTTP, HTTPS, and mail links with `Ctrl`+click.
 - Sends application-mode arrow sequences when a full-screen program enables DEC cursor-key mode.
 - Reports mouse clicks, drags, motion, and wheel events to programs that enable DEC mouse tracking; otherwise the wheel navigates scrollback and left-drag selects text.
@@ -39,7 +40,7 @@ Copy `data/config` to `~/.config/underterm/config` to set the startup options. `
 1. Make the terminal grid and escape-sequence handling reliable, including alternate screen and wrapping.
 2. Add reliable terminal input, scrollback, selection, clipboard, and settings behavior.
 3. Port the Kitty graphics protocol and under-text image layer.
-4. Tune input latency and memory use against the C version.
-5. Add packaging and platform-specific integrations after the core is stable.
+4. Add the remaining terminal protocol and input behavior.
+5. Tune input latency and memory use against the C version, then add packaging and platform integrations.
 
 The original underterm is distributed under the MIT/X Consortium License. This repository keeps its notice and license terms while the Rust implementation is developed separately.
