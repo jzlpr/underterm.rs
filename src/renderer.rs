@@ -181,6 +181,7 @@ impl Renderer {
                         top,
                         foreground,
                         cell.bold,
+                        cell.italic,
                     );
                 }
                 if cell.underline || cell.link_id.is_some() {
@@ -282,6 +283,7 @@ impl Renderer {
                     top,
                     0x00dc_dfe4,
                     false,
+                    false,
                 );
             }
         }
@@ -297,6 +299,7 @@ impl Renderer {
         top: usize,
         color: u32,
         bold: bool,
+        italic: bool,
     ) {
         let (metrics, bitmap) = self
             .glyphs
@@ -306,12 +309,17 @@ impl Renderer {
         let draw_top =
             top as isize + self.baseline as isize - metrics.ymin as isize - metrics.height as isize;
         for y in 0..metrics.height {
+            let shear = if italic {
+                (metrics.height.saturating_sub(y + 1) / 5) as isize
+            } else {
+                0
+            };
             for x in 0..metrics.width {
                 let alpha = bitmap[y * metrics.width + x] as u32;
                 if alpha == 0 {
                     continue;
                 }
-                let px = draw_left + x as isize;
+                let px = draw_left + x as isize + shear;
                 let py = draw_top + y as isize;
                 if px >= 0 && py >= 0 && (px as usize) < width && (py as usize) < height {
                     blend_pixel(pixels, width, px as usize, py as usize, color, alpha);
