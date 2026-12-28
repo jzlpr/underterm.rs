@@ -7,40 +7,85 @@ use anyhow::{Context, Result, anyhow};
 use config::Settings;
 use pty::ShellPty;
 use renderer::Renderer;
+use std::cell::RefCell;
 use std::num::NonZeroU32;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use terminal::Terminal;
+use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::{ElementState, Event, MouseButton, MouseScrollDelta, WindowEvent};
-use winit::event_loop::{ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
-use winit::window::Window;
+use winit::window::{Window, WindowId};
 
 const SYNCHRONIZED_OUTPUT_TIMEOUT: Duration = Duration::from_millis(120);
+
+struct WindowResources {
+    surface: softbuffer::Surface<Arc<Window>, Arc<Window>>,
+    _context: softbuffer::Context<Arc<Window>>,
+    window: Arc<Window>,
+}
+
+impl WindowResources {
+    fn create(event_loop: &ActiveEventLoop, width: u32, height: u32) -> Result<Self> {
+        let window = Arc::new(
+            event_loop
+                .create_window(
+                    Window::default_attributes()
+                        .with_title("underterm.rs")
+                        .with_inner_size(PhysicalSize::new(width, height)),
+                )
+                .context("create terminal window")?,
+        );
+        let context = softbuffer::Context::new(window.clone())
+            .map_err(|error| anyhow!("create display context: {error:?}"))?;
+        let surface = softbuffer::Surface::new(&context, window.clone())
+            .map_err(|error| anyhow!("create window surface: {error:?}"))?;
+        Ok(Self {
+            surface,
+            _context: context,
+            window,
+        })
+    }
+}
+
+struct CallbackApp<R, E> {
+    on_resumed: R,
+    on_event: E,
+}
+
+impl<R, E> ApplicationHandler for CallbackApp<R, E>
+where
+    R: FnMut(&ActiveEventLoop),
+    E: FnMut(&ActiveEventLoop, Event<()>),
+{
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        (self.on_resumed)(event_loop);
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        window_id: WindowId,
+        event: WindowEvent,
+    ) {
+        (self.on_event)(event_loop, Event::WindowEvent { window_id, event });
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        (self.on_event)(event_loop, Event::AboutToWait);
+    }
+}
 
 fn main() -> Result<()> {
     let mut settings = Settings::load();
     let event_loop = EventLoop::new().context("create event loop")?;
     let mut renderer = Renderer::new(settings.font_size).context("load a monospace font")?;
     let (window_width, window_height) = renderer.window_size(settings.columns, settings.rows);
-    let window = Arc::new(
-        event_loop
-            .create_window(
-                Window::default_attributes()
-                    .with_title("underterm.rs")
-                    .with_inner_size(PhysicalSize::new(window_width, window_height)),
-            )
-            .context("create terminal window")?,
-    );
-
-    let context = softbuffer::Context::new(window.clone())
-        .map_err(|error| anyhow!("create display context: {error:?}"))?;
-    let mut surface = softbuffer::Surface::new(&context, window.clone())
-        .map_err(|error| anyhow!("create window surface: {error:?}"))?;
-    let (columns, rows) = renderer.grid_size(window.inner_size().width, window.inner_size().height);
-    let mut terminal = Terminal::new(rows, columns, settings.scrollback);
-    let mut shell = ShellPty::spawn(rows, columns, settings.shell.as_deref())
+    let mut terminal = Terminal::new(settings.rows, settings.columns, settings.scrollback);
+    let mut shell = ShellPty::spawn(settings.rows, settings.columns, settings.shell.as_deref())
         .context("start shell in a PTY")?;
     let mut wheel_lines = settings.wheel_lines;
     let mut modifiers = ModifiersState::default();
@@ -53,324 +98,379 @@ fn main() -> Result<()> {
     let mut next_config_check = Instant::now() + Duration::from_secs(1);
     let mut sync_output_deadline = None;
     let mut pending_terminal_redraw = false;
+    let window_resources = Rc::new(RefCell::new(None));
+    let resumed_resources = window_resources.clone();
+    let startup_error = Rc::new(RefCell::new(None));
+    let resumed_error = startup_error.clone();
+    let mut app = CallbackApp {
+        on_resumed: move |event_loop: &ActiveEventLoop| {
+            if resumed_resources.borrow().is_some() {
+                return;
+            }
+            match WindowResources::create(event_loop, window_width, window_height) {
+                Ok(resources) => *resumed_resources.borrow_mut() = Some(resources),
+                Err(error) => {
+                    *resumed_error.borrow_mut() = Some(error);
+                    event_loop.exit();
+                }
+            }
+        },
+        on_event: move |target: &ActiveEventLoop, event: Event<()>| {
+            let mut resources = window_resources.borrow_mut();
+            let Some(resources) = resources.as_mut() else {
+                return;
+            };
+            let surface = &mut resources.surface;
 
-    event_loop.run(move |event, target| {
-        let wake_at = sync_output_deadline
-            .map_or(next_config_check, |deadline: Instant| deadline.min(next_config_check));
-        target.set_control_flow(ControlFlow::WaitUntil(wake_at));
-        match event {
-            Event::WindowEvent { window_id, event } if window_id == window.id() => match event {
-                WindowEvent::CloseRequested => target.exit(),
-                WindowEvent::ModifiersChanged(state) => modifiers = state.state(),
-                WindowEvent::Resized(size) => {
-                    let (columns, rows) = renderer.grid_size(size.width, size.height);
-                    terminal.resize(rows, columns);
-                    let _ = shell.resize(rows, columns);
-                    window.request_redraw();
-                }
-                WindowEvent::MouseWheel { delta, .. } => {
-                    let delta = match delta {
-                        MouseScrollDelta::LineDelta(_, y) => y,
-                        MouseScrollDelta::PixelDelta(position) => (position.y / 18.0) as f32,
-                    };
-                    if terminal.mouse_tracking_mode() > 0 {
-                        let button = if delta > 0.0 { 64 } else { 65 };
-                        let (row, column) = renderer.cell_at(
-                            pointer_position.0,
-                            pointer_position.1,
-                            &terminal,
-                        );
-                        let bytes = mouse_report(
-                            button,
-                            row,
-                            column,
-                            modifiers,
-                            false,
-                            terminal.sgr_mouse_mode(),
-                        );
-                        if let Err(error) = shell.write(&bytes) {
-                            eprintln!("underterm.rs: could not report mouse wheel: {error}");
+            let window = &resources.window;
+            let wake_at = sync_output_deadline.map_or(next_config_check, |deadline: Instant| {
+                deadline.min(next_config_check)
+            });
+            target.set_control_flow(ControlFlow::WaitUntil(wake_at));
+            match event {
+                Event::WindowEvent { window_id, event } if window_id == window.id() => {
+                    match event {
+                        WindowEvent::CloseRequested => target.exit(),
+                        WindowEvent::ModifiersChanged(state) => modifiers = state.state(),
+                        WindowEvent::Resized(size) => {
+                            let (columns, rows) = renderer.grid_size(size.width, size.height);
+                            terminal.resize(rows, columns);
+                            let _ = shell.resize(rows, columns);
+                            window.request_redraw();
                         }
-                    } else {
-                        let rows = (delta * wheel_lines as f32).round() as isize;
-                        terminal.scroll_by(rows);
-                    }
-                    window.request_redraw();
-                }
-                WindowEvent::CursorMoved { position, .. } => {
-                    pointer_position = (position.x, position.y);
-                    let mode = terminal.mouse_tracking_mode();
-                    if mode == 3 || (mode == 2 && pressed_mouse_button.is_some()) {
-                        let (row, column) = renderer.cell_at(position.x, position.y, &terminal);
-                        let code = pressed_mouse_button.map_or(35, |button| button + 32);
-                        let bytes = mouse_report(
-                            code,
-                            row,
-                            column,
-                            modifiers,
-                            false,
-                            terminal.sgr_mouse_mode(),
-                        );
-                        if let Err(error) = shell.write(&bytes) {
-                            eprintln!("underterm.rs: could not report mouse motion: {error}");
-                        }
-                    } else if selecting {
-                        let (row, column) = renderer.cell_at(position.x, position.y, &terminal);
-                        terminal.extend_selection(row, column);
-                        window.request_redraw();
-                    }
-                }
-                WindowEvent::MouseInput {
-                    state,
-                    button,
-                    ..
-                } => {
-                    if state == ElementState::Released && ignore_mouse_release {
-                        ignore_mouse_release = false;
-                        return;
-                    }
-                    let (row, column) = renderer.cell_at(
-                        pointer_position.0,
-                        pointer_position.1,
-                        &terminal,
-                    );
-                    if state == ElementState::Pressed
-                        && button == MouseButton::Left
-                        && modifiers.control_key()
-                    {
-                        if let Some(link) = terminal.link_at(row, column).map(str::to_owned) {
-                            if let Err(error) = open::that_detached(link) {
-                                eprintln!("underterm.rs: could not open link: {error}");
+                        WindowEvent::MouseWheel { delta, .. } => {
+                            let delta = match delta {
+                                MouseScrollDelta::LineDelta(_, y) => y,
+                                MouseScrollDelta::PixelDelta(position) => {
+                                    (position.y / 18.0) as f32
+                                }
+                            };
+                            if terminal.mouse_tracking_mode() > 0 {
+                                let button = if delta > 0.0 { 64 } else { 65 };
+                                let (row, column) = renderer.cell_at(
+                                    pointer_position.0,
+                                    pointer_position.1,
+                                    &terminal,
+                                );
+                                let bytes = mouse_report(
+                                    button,
+                                    row,
+                                    column,
+                                    modifiers,
+                                    false,
+                                    terminal.sgr_mouse_mode(),
+                                );
+                                if let Err(error) = shell.write(&bytes) {
+                                    eprintln!(
+                                        "underterm.rs: could not report mouse wheel: {error}"
+                                    );
+                                }
+                            } else {
+                                let rows = (delta * wheel_lines as f32).round() as isize;
+                                terminal.scroll_by(rows);
                             }
-                            selecting = false;
-                            ignore_mouse_release = true;
-                            return;
+                            window.request_redraw();
                         }
-                    }
-                    if terminal.mouse_tracking_mode() > 0 && !modifiers.shift_key() {
-                        let code = pressed_mouse_button.unwrap_or_else(|| mouse_button_code(button));
-                        let bytes = mouse_report(
-                            code,
-                            row,
-                            column,
-                            modifiers,
-                            state == ElementState::Released,
-                            terminal.sgr_mouse_mode(),
-                        );
-                        if let Err(error) = shell.write(&bytes) {
-                            eprintln!("underterm.rs: could not report mouse button: {error}");
+                        WindowEvent::CursorMoved { position, .. } => {
+                            pointer_position = (position.x, position.y);
+                            let mode = terminal.mouse_tracking_mode();
+                            if mode == 3 || (mode == 2 && pressed_mouse_button.is_some()) {
+                                let (row, column) =
+                                    renderer.cell_at(position.x, position.y, &terminal);
+                                let code = pressed_mouse_button.map_or(35, |button| button + 32);
+                                let bytes = mouse_report(
+                                    code,
+                                    row,
+                                    column,
+                                    modifiers,
+                                    false,
+                                    terminal.sgr_mouse_mode(),
+                                );
+                                if let Err(error) = shell.write(&bytes) {
+                                    eprintln!(
+                                        "underterm.rs: could not report mouse motion: {error}"
+                                    );
+                                }
+                            } else if selecting {
+                                let (row, column) =
+                                    renderer.cell_at(position.x, position.y, &terminal);
+                                terminal.extend_selection(row, column);
+                                window.request_redraw();
+                            }
                         }
-                        if state == ElementState::Pressed {
-                            pressed_mouse_button = Some(mouse_button_code(button));
-                        } else {
-                            pressed_mouse_button = None;
-                        }
-                        selecting = false;
-                        return;
-                    }
-                    if button != MouseButton::Left {
-                        return;
-                    }
-                    match state {
-                        ElementState::Pressed => {
-                            terminal.begin_selection(row, column);
-                            selecting = true;
-                        }
-                        ElementState::Released => {
-                            selecting = false;
-                            if let (Some(clipboard), Some(text)) =
-                                (clipboard.as_mut(), terminal.selected_text())
+                        WindowEvent::MouseInput { state, button, .. } => {
+                            if state == ElementState::Released && ignore_mouse_release {
+                                ignore_mouse_release = false;
+                                return;
+                            }
+                            let (row, column) =
+                                renderer.cell_at(pointer_position.0, pointer_position.1, &terminal);
+                            if state == ElementState::Pressed
+                                && button == MouseButton::Left
+                                && modifiers.control_key()
                             {
-                                if let Err(error) = clipboard.set_text(text) {
-                                    eprintln!("underterm.rs: could not copy selection: {error}");
-                                }
-                            }
-                        }
-                    }
-                    window.request_redraw();
-                }
-                WindowEvent::KeyboardInput { event, .. }
-                    if event.state == ElementState::Pressed =>
-                {
-                    if terminal.search_active() {
-                        match &event.logical_key {
-                            Key::Named(NamedKey::Escape) => terminal.end_search(),
-                            Key::Named(NamedKey::Enter) => {
-                                terminal.search_next(!modifiers.shift_key());
-                            }
-                            Key::Named(NamedKey::Backspace) => terminal.search_backspace(),
-                            Key::Named(NamedKey::ArrowUp) => terminal.search_next(true),
-                            Key::Named(NamedKey::ArrowDown) => terminal.search_next(false),
-                            _ if !modifiers.control_key() && !modifiers.super_key() => {
-                                if let Some(text) = event.text.as_deref() {
-                                    terminal.search_append(text);
-                                }
-                            }
-                            _ => {}
-                        }
-                        window.request_redraw();
-                        return;
-                    }
-                    let shortcut = if modifiers.control_key() && modifiers.shift_key() {
-                        match &event.logical_key {
-                            Key::Named(NamedKey::ArrowUp) => {
-                                terminal.jump_prompt(true);
-                                window.request_redraw();
-                                true
-                            }
-                            Key::Named(NamedKey::ArrowDown) => {
-                                terminal.jump_prompt(false);
-                                window.request_redraw();
-                                true
-                            }
-                            Key::Character(character) if character.eq_ignore_ascii_case("c") => {
-                                if let (Some(clipboard), Some(text)) =
-                                    (clipboard.as_mut(), terminal.selected_text())
+                                if let Some(link) = terminal.link_at(row, column).map(str::to_owned)
                                 {
-                                    if let Err(error) = clipboard.set_text(text) {
-                                        eprintln!("underterm.rs: could not copy selection: {error}");
+                                    if let Err(error) = open::that_detached(link) {
+                                        eprintln!("underterm.rs: could not open link: {error}");
+                                    }
+                                    selecting = false;
+                                    ignore_mouse_release = true;
+                                    return;
+                                }
+                            }
+                            if terminal.mouse_tracking_mode() > 0 && !modifiers.shift_key() {
+                                let code = pressed_mouse_button
+                                    .unwrap_or_else(|| mouse_button_code(button));
+                                let bytes = mouse_report(
+                                    code,
+                                    row,
+                                    column,
+                                    modifiers,
+                                    state == ElementState::Released,
+                                    terminal.sgr_mouse_mode(),
+                                );
+                                if let Err(error) = shell.write(&bytes) {
+                                    eprintln!(
+                                        "underterm.rs: could not report mouse button: {error}"
+                                    );
+                                }
+                                if state == ElementState::Pressed {
+                                    pressed_mouse_button = Some(mouse_button_code(button));
+                                } else {
+                                    pressed_mouse_button = None;
+                                }
+                                selecting = false;
+                                return;
+                            }
+                            if button != MouseButton::Left {
+                                return;
+                            }
+                            match state {
+                                ElementState::Pressed => {
+                                    terminal.begin_selection(row, column);
+                                    selecting = true;
+                                }
+                                ElementState::Released => {
+                                    selecting = false;
+                                    if let (Some(clipboard), Some(text)) =
+                                        (clipboard.as_mut(), terminal.selected_text())
+                                    {
+                                        if let Err(error) = clipboard.set_text(text) {
+                                            eprintln!(
+                                                "underterm.rs: could not copy selection: {error}"
+                                            );
+                                        }
                                     }
                                 }
-                                true
                             }
-                            Key::Character(character) if character.eq_ignore_ascii_case("v") => {
-                                if let Some(clipboard) = clipboard.as_mut() {
-                                    match clipboard.get_text() {
-                                        Ok(text) => {
-                                            if let Err(error) = shell.write(&terminal.paste_bytes(&text)) {
-                                                eprintln!("underterm.rs: could not paste clipboard: {error}");
+                            window.request_redraw();
+                        }
+                        WindowEvent::KeyboardInput { event, .. }
+                            if event.state == ElementState::Pressed =>
+                        {
+                            if terminal.search_active() {
+                                match &event.logical_key {
+                                    Key::Named(NamedKey::Escape) => terminal.end_search(),
+                                    Key::Named(NamedKey::Enter) => {
+                                        terminal.search_next(!modifiers.shift_key());
+                                    }
+                                    Key::Named(NamedKey::Backspace) => terminal.search_backspace(),
+                                    Key::Named(NamedKey::ArrowUp) => terminal.search_next(true),
+                                    Key::Named(NamedKey::ArrowDown) => terminal.search_next(false),
+                                    _ if !modifiers.control_key() && !modifiers.super_key() => {
+                                        if let Some(text) = event.text.as_deref() {
+                                            terminal.search_append(text);
+                                        }
+                                    }
+                                    _ => {}
+                                }
+                                window.request_redraw();
+                                return;
+                            }
+                            let shortcut = if modifiers.control_key() && modifiers.shift_key() {
+                                match &event.logical_key {
+                                    Key::Named(NamedKey::ArrowUp) => {
+                                        terminal.jump_prompt(true);
+                                        window.request_redraw();
+                                        true
+                                    }
+                                    Key::Named(NamedKey::ArrowDown) => {
+                                        terminal.jump_prompt(false);
+                                        window.request_redraw();
+                                        true
+                                    }
+                                    Key::Character(character)
+                                        if character.eq_ignore_ascii_case("c") =>
+                                    {
+                                        if let (Some(clipboard), Some(text)) =
+                                            (clipboard.as_mut(), terminal.selected_text())
+                                        {
+                                            if let Err(error) = clipboard.set_text(text) {
+                                                eprintln!(
+                                                    "underterm.rs: could not copy selection: {error}"
+                                                );
                                             }
                                         }
-                                        Err(error) => eprintln!("underterm.rs: could not read clipboard: {error}"),
+                                        true
                                     }
+                                    Key::Character(character)
+                                        if character.eq_ignore_ascii_case("v") =>
+                                    {
+                                        if let Some(clipboard) = clipboard.as_mut() {
+                                            match clipboard.get_text() {
+                                                Ok(text) => {
+                                                    if let Err(error) =
+                                                        shell.write(&terminal.paste_bytes(&text))
+                                                    {
+                                                        eprintln!(
+                                                            "underterm.rs: could not paste clipboard: {error}"
+                                                        );
+                                                    }
+                                                }
+                                                Err(error) => eprintln!(
+                                                    "underterm.rs: could not read clipboard: {error}"
+                                                ),
+                                            }
+                                        }
+                                        true
+                                    }
+                                    Key::Character(character)
+                                        if character.eq_ignore_ascii_case("f") =>
+                                    {
+                                        terminal.begin_search();
+                                        window.request_redraw();
+                                        true
+                                    }
+                                    _ => false,
                                 }
-                                true
+                            } else {
+                                false
+                            };
+                            if !shortcut
+                                && let Some(bytes) = key_bytes(
+                                    &event.logical_key,
+                                    event.text.as_deref(),
+                                    modifiers,
+                                    terminal.application_cursor_keys(),
+                                )
+                            {
+                                if let Err(error) = shell.write(&bytes) {
+                                    eprintln!("underterm.rs: could not write to PTY: {error}");
+                                }
                             }
-                            Key::Character(character) if character.eq_ignore_ascii_case("f") => {
-                                terminal.begin_search();
-                                window.request_redraw();
-                                true
+                        }
+                        WindowEvent::RedrawRequested => {
+                            if terminal.synchronized_output() {
+                                return;
                             }
-                            _ => false,
+                            let size = window.inner_size();
+                            if size.width == 0 || size.height == 0 {
+                                return;
+                            }
+                            if surface
+                                .resize(
+                                    NonZeroU32::new(size.width).unwrap(),
+                                    NonZeroU32::new(size.height).unwrap(),
+                                )
+                                .is_err()
+                            {
+                                target.exit();
+                                return;
+                            }
+                            let mut buffer = match surface.buffer_mut() {
+                                Ok(buffer) => buffer,
+                                Err(error) => {
+                                    eprintln!(
+                                        "underterm.rs: could not get window buffer: {error:?}"
+                                    );
+                                    target.exit();
+                                    return;
+                                }
+                            };
+                            renderer.draw(
+                                &mut buffer,
+                                size.width as usize,
+                                size.height as usize,
+                                &terminal,
+                            );
+                            if buffer.present().is_err() {
+                                target.exit();
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                Event::AboutToWait => {
+                    let now = Instant::now();
+                    if now >= next_config_check {
+                        next_config_check = now + Duration::from_secs(1);
+                        let current_snapshot = Settings::file_snapshot();
+                        if current_snapshot != config_snapshot {
+                            config_snapshot = current_snapshot;
+                            let updated = Settings::load();
+                            let font_changed = updated.font_size != settings.font_size;
+                            let size_changed = updated.columns != settings.columns
+                                || updated.rows != settings.rows;
+                            settings = updated;
+                            wheel_lines = settings.wheel_lines;
+                            terminal.set_scrollback_limit(settings.scrollback);
+                            if font_changed {
+                                renderer.set_font_size(settings.font_size);
+                            }
+                            if font_changed || size_changed {
+                                let (width, height) =
+                                    renderer.window_size(settings.columns, settings.rows);
+                                let _ = window.request_inner_size(PhysicalSize::new(width, height));
+                            }
+                            window.request_redraw();
+                        }
+                    }
+                    let mut changed = false;
+                    while let Some(bytes) = shell.try_read() {
+                        terminal.feed(&bytes);
+                        changed = true;
+                    }
+                    for response in terminal.drain_responses() {
+                        if let Err(error) = shell.write(&response) {
+                            eprintln!("underterm.rs: could not answer terminal query: {error}");
+                        }
+                    }
+                    if changed {
+                        if let Some(title) = &terminal.title {
+                            window.set_title(title);
+                        }
+                        pending_terminal_redraw = true;
+                    }
+                    let now = Instant::now();
+                    if terminal.synchronized_output() {
+                        let deadline =
+                            sync_output_deadline.get_or_insert(now + SYNCHRONIZED_OUTPUT_TIMEOUT);
+                        if now >= *deadline {
+                            terminal.end_synchronized_output();
+                            sync_output_deadline = None;
                         }
                     } else {
-                        false
-                    };
-                    if !shortcut
-                        && let Some(bytes) =
-                            key_bytes(
-                                &event.logical_key,
-                                event.text.as_deref(),
-                                modifiers,
-                                terminal.application_cursor_keys(),
-                            )
-                    {
-                        if let Err(error) = shell.write(&bytes) {
-                            eprintln!("underterm.rs: could not write to PTY: {error}");
-                        }
-                    }
-                }
-                WindowEvent::RedrawRequested => {
-                    if terminal.synchronized_output() {
-                        return;
-                    }
-                    let size = window.inner_size();
-                    if size.width == 0 || size.height == 0 {
-                        return;
-                    }
-                    if surface
-                        .resize(
-                            NonZeroU32::new(size.width).unwrap(),
-                            NonZeroU32::new(size.height).unwrap(),
-                        )
-                        .is_err()
-                    {
-                        target.exit();
-                        return;
-                    }
-                    let mut buffer = match surface.buffer_mut() {
-                        Ok(buffer) => buffer,
-                        Err(error) => {
-                            eprintln!("underterm.rs: could not get window buffer: {error:?}");
-                            target.exit();
-                            return;
-                        }
-                    };
-                    renderer.draw(
-                        &mut buffer,
-                        size.width as usize,
-                        size.height as usize,
-                        &terminal,
-                    );
-                    if buffer.present().is_err() {
-                        target.exit();
-                    }
-                }
-                _ => {}
-            },
-            Event::AboutToWait => {
-                let now = Instant::now();
-                if now >= next_config_check {
-                    next_config_check = now + Duration::from_secs(1);
-                    let current_snapshot = Settings::file_snapshot();
-                    if current_snapshot != config_snapshot {
-                        config_snapshot = current_snapshot;
-                        let updated = Settings::load();
-                        let font_changed = updated.font_size != settings.font_size;
-                        let size_changed =
-                            updated.columns != settings.columns || updated.rows != settings.rows;
-                        settings = updated;
-                        wheel_lines = settings.wheel_lines;
-                        terminal.set_scrollback_limit(settings.scrollback);
-                        if font_changed {
-                            renderer.set_font_size(settings.font_size);
-                        }
-                        if font_changed || size_changed {
-                            let (width, height) =
-                                renderer.window_size(settings.columns, settings.rows);
-                            let _ = window.request_inner_size(PhysicalSize::new(width, height));
-                        }
-                        window.request_redraw();
-                    }
-                }
-                let mut changed = false;
-                while let Some(bytes) = shell.try_read() {
-                    terminal.feed(&bytes);
-                    changed = true;
-                }
-                for response in terminal.drain_responses() {
-                    if let Err(error) = shell.write(&response) {
-                        eprintln!("underterm.rs: could not answer terminal query: {error}");
-                    }
-                }
-                if changed {
-                    if let Some(title) = &terminal.title {
-                        window.set_title(title);
-                    }
-                    pending_terminal_redraw = true;
-                }
-                let now = Instant::now();
-                if terminal.synchronized_output() {
-                    let deadline = sync_output_deadline
-                        .get_or_insert(now + SYNCHRONIZED_OUTPUT_TIMEOUT);
-                    if now >= *deadline {
-                        terminal.end_synchronized_output();
                         sync_output_deadline = None;
                     }
-                } else {
-                    sync_output_deadline = None;
+                    if !terminal.synchronized_output() && pending_terminal_redraw {
+                        pending_terminal_redraw = false;
+                        window.request_redraw();
+                    }
+                    let wake_at = sync_output_deadline
+                        .map_or(next_config_check, |deadline: Instant| {
+                            deadline.min(next_config_check)
+                        });
+                    target.set_control_flow(ControlFlow::WaitUntil(wake_at));
                 }
-                if !terminal.synchronized_output() && pending_terminal_redraw {
-                    pending_terminal_redraw = false;
-                    window.request_redraw();
-                }
-                let wake_at = sync_output_deadline
-                    .map_or(next_config_check, |deadline: Instant| deadline.min(next_config_check));
-                target.set_control_flow(ControlFlow::WaitUntil(wake_at));
+                _ => {}
             }
-            _ => {}
-        }
-    })?;
+        },
+    };
+    event_loop.run_app(&mut app).context("run event loop")?;
+    if let Some(error) = startup_error.borrow_mut().take() {
+        return Err(error);
+    }
     Ok(())
 }
 
