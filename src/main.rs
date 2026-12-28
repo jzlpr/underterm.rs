@@ -332,6 +332,22 @@ fn main() -> Result<()> {
                                 window.request_redraw();
                                 return;
                             }
+                            if modifiers.shift_key() {
+                                let page = terminal.rows().saturating_sub(1).max(1) as isize;
+                                match &event.logical_key {
+                                    Key::Named(NamedKey::PageUp) => {
+                                        terminal.scroll_by(page);
+                                        window.request_redraw();
+                                        return;
+                                    }
+                                    Key::Named(NamedKey::PageDown) => {
+                                        terminal.scroll_by(-page);
+                                        window.request_redraw();
+                                        return;
+                                    }
+                                    _ => {}
+                                }
+                            }
                             let shortcut = if modifiers.control_key() && modifiers.shift_key() {
                                 match &event.logical_key {
                                     Key::Named(NamedKey::ArrowUp) => {
