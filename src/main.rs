@@ -12,6 +12,7 @@ use std::num::NonZeroU32;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use std::{os::unix::ffi::OsStrExt, path::Path};
 use terminal::Terminal;
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
@@ -206,6 +207,12 @@ fn main() -> Result<()> {
                                     renderer.cell_at(position.x, position.y, &terminal);
                                 terminal.extend_selection(row, column);
                                 window.request_redraw();
+                            }
+                        }
+                        WindowEvent::DroppedFile(path) => {
+                            let text = shell_quote_path(&path);
+                            if let Err(error) = shell.write(&terminal.paste_raw_bytes(&text)) {
+                                eprintln!("underterm.rs: could not insert dropped path: {error}");
                             }
                         }
                         WindowEvent::MouseInput { state, button, .. } => {
@@ -602,6 +609,19 @@ fn key_bytes(
 
     text.filter(|_| !modifiers.control_key() && !modifiers.super_key())
         .map(|text| text.as_bytes().to_vec())
+}
+
+fn shell_quote_path(path: &Path) -> Vec<u8> {
+    let mut quoted = vec![b'\''];
+    for byte in path.as_os_str().as_bytes() {
+        if *byte == b'\'' {
+            quoted.extend_from_slice(b"'\\''");
+        } else {
+            quoted.push(*byte);
+        }
+    }
+    quoted.extend_from_slice(b"' ");
+    quoted
 }
 
 fn mouse_button_code(button: MouseButton) -> u8 {
