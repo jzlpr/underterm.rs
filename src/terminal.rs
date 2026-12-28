@@ -101,6 +101,7 @@ pub struct Terminal {
     application_cursor_keys: bool,
     mouse_tracking_mode: u8,
     sgr_mouse_mode: bool,
+    synchronized_output: bool,
     pub cursor_visible: bool,
     pub title: Option<String>,
 }
@@ -134,6 +135,7 @@ impl Terminal {
             application_cursor_keys: false,
             mouse_tracking_mode: 0,
             sgr_mouse_mode: false,
+            synchronized_output: false,
             cursor_visible: true,
             title: None,
         }
@@ -188,6 +190,14 @@ impl Terminal {
 
     pub fn sgr_mouse_mode(&self) -> bool {
         self.sgr_mouse_mode
+    }
+
+    pub fn synchronized_output(&self) -> bool {
+        self.synchronized_output
+    }
+
+    pub fn end_synchronized_output(&mut self) {
+        self.synchronized_output = false;
     }
 
     pub fn begin_selection(&mut self, row: usize, column: usize) {
@@ -1056,6 +1066,9 @@ impl Perform for Terminal {
                 }
                 if values.contains(&2004) {
                     self.bracketed_paste = action == 'h';
+                }
+                if values.contains(&2026) {
+                    self.synchronized_output = action == 'h';
                 }
                 if values.iter().any(|value| matches!(value, 47 | 1047 | 1049)) {
                     self.set_alternate_screen(action == 'h');
