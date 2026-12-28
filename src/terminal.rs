@@ -12,6 +12,7 @@ pub struct Cell {
     pub background: u32,
     pub bold: bool,
     pub faint: bool,
+    pub italic: bool,
     pub underline: bool,
     pub strikethrough: bool,
     pub inverse: bool,
@@ -52,6 +53,7 @@ impl Default for Cell {
             background: DEFAULT_BG,
             bold: false,
             faint: false,
+            italic: false,
             underline: false,
             strikethrough: false,
             inverse: false,
@@ -66,6 +68,7 @@ struct Attributes {
     background: u32,
     bold: bool,
     faint: bool,
+    italic: bool,
     underline: bool,
     strikethrough: bool,
     inverse: bool,
@@ -78,6 +81,7 @@ impl Default for Attributes {
             background: DEFAULT_BG,
             bold: false,
             faint: false,
+            italic: false,
             underline: false,
             strikethrough: false,
             inverse: false,
@@ -740,6 +744,7 @@ impl Terminal {
             background: self.attributes.background,
             bold: self.attributes.bold,
             faint: self.attributes.faint,
+            italic: self.attributes.italic,
             underline: self.attributes.underline,
             strikethrough: self.attributes.strikethrough,
             inverse: self.attributes.inverse,
@@ -827,6 +832,7 @@ impl Terminal {
             background: self.attributes.background,
             bold: self.attributes.bold,
             faint: self.attributes.faint,
+            italic: self.attributes.italic,
             underline: self.attributes.underline,
             strikethrough: self.attributes.strikethrough,
             inverse: self.attributes.inverse,
@@ -991,6 +997,7 @@ impl Terminal {
                 0 => self.attributes = Attributes::default(),
                 1 => self.attributes.bold = true,
                 2 => self.attributes.faint = true,
+                3 => self.attributes.italic = true,
                 9 => self.attributes.strikethrough = true,
                 4 => self.attributes.underline = true,
                 7 => self.attributes.inverse = true,
@@ -999,6 +1006,7 @@ impl Terminal {
                     self.attributes.faint = false;
                 }
                 29 => self.attributes.strikethrough = false,
+                23 => self.attributes.italic = false,
                 24 => self.attributes.underline = false,
                 27 => self.attributes.inverse = false,
                 30..=37 => self.attributes.foreground = ansi_color(params[index] - 30, false),
@@ -1255,6 +1263,7 @@ fn is_default_blank(cell: Cell) -> bool {
         && cell.background == DEFAULT_BG
         && !cell.bold
         && !cell.faint
+        && !cell.italic
         && !cell.underline
         && !cell.strikethrough
         && !cell.inverse
