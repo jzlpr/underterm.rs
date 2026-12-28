@@ -4,6 +4,8 @@ An independent Rust reimplementation of [underterm](https://github.com/tarilka0g
 
 This is an incremental Rust port of the C project. The terminal core and everyday desktop features are being added in small, buildable steps; Kitty graphics, ligatures, Android, and some Wayland and X11 integrations remain to be ported.
 
+See [CHANGELOG.md](CHANGELOG.md) for the feature history.
+
 ## Current features
 
 - Opens a Wayland or X11 window through `winit`.
