@@ -12,6 +12,7 @@ This is an incremental Rust port of the C project. The terminal core and everyda
 - Handles common cursor movement, erase, SGR colors (including indexed and true color), title changes, and cursor visibility.
 - Supports CSI insert, delete, erase, and scroll operations for characters and screen rows.
 - Honors DEC synchronized output (`?2026h` / `?2026l`) so full-screen redraws are presented together.
+- Can blink the cursor at a configurable interval with `cursor-blink` and `cursor-blink-interval` settings.
 - Supports the alternate screen used by many full-screen terminal programs.
 - Retains up to 10,000 rows when output scrolls and lets the mouse wheel browse that history.
 - Reflows soft-wrapped output and scrollback when the window width changes, while keeping hard line breaks intact.
@@ -35,7 +36,7 @@ cargo run --release
 
 The first launch uses the first installed monospace font selected by `fontdb`. Until this port ships its own terminfo entry, the PTY reports `TERM=xterm-256color` and `COLORTERM=truecolor`.
 
-Copy `data/config` to `~/.config/underterm/config` to set the startup options. `UNDERTERM_CONFIG` can point at a different file. The file is checked once a second: font size, window dimensions, scrollback length, and wheel speed update in an open window. A shell change applies when a new terminal starts.
+Copy `data/config` to `~/.config/underterm/config` to set the startup options. `UNDERTERM_CONFIG` can point at a different file. The file is checked once a second: font size, window dimensions, scrollback length, wheel speed, and cursor blinking update in an open window. A shell change applies when a new terminal starts.
 
 ## Port plan
 
