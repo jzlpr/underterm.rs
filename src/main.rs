@@ -97,6 +97,9 @@ fn main() -> Result<()> {
     let mut config_snapshot = Settings::file_snapshot();
     let mut next_config_check = Instant::now() + Duration::from_secs(1);
     let mut sync_output_deadline = None;
+    let mut next_cursor_blink = settings
+        .cursor_blink
+        .then(|| Instant::now() + Duration::from_millis(settings.cursor_blink_interval_ms));
     let mut pending_terminal_redraw = false;
     let window_resources = Rc::new(RefCell::new(None));
     let resumed_resources = window_resources.clone();
@@ -123,9 +126,15 @@ fn main() -> Result<()> {
             let surface = &mut resources.surface;
 
             let window = &resources.window;
-            let wake_at = sync_output_deadline.map_or(next_config_check, |deadline: Instant| {
-                deadline.min(next_config_check)
-            });
+            let wake_at = [
+                Some(next_config_check),
+                sync_output_deadline,
+                next_cursor_blink,
+            ]
+            .into_iter()
+            .flatten()
+            .min()
+            .expect("the config timer is always scheduled");
             target.set_control_flow(ControlFlow::WaitUntil(wake_at));
             match event {
                 Event::WindowEvent { window_id, event } if window_id == window.id() => {
@@ -415,6 +424,11 @@ fn main() -> Result<()> {
                             settings = updated;
                             wheel_lines = settings.wheel_lines;
                             terminal.set_scrollback_limit(settings.scrollback);
+                            terminal.set_cursor_blink_phase(true);
+                            next_cursor_blink = settings.cursor_blink.then(|| {
+                                Instant::now()
+                                    + Duration::from_millis(settings.cursor_blink_interval_ms)
+                            });
                             if font_changed {
                                 renderer.set_font_size(settings.font_size);
                             }
@@ -453,14 +467,34 @@ fn main() -> Result<()> {
                     } else {
                         sync_output_deadline = None;
                     }
+                    if !settings.cursor_blink {
+                        terminal.set_cursor_blink_phase(true);
+                        next_cursor_blink = None;
+                    } else if terminal.synchronized_output() {
+                        if next_cursor_blink.is_some_and(|deadline| now >= deadline) {
+                            next_cursor_blink = Some(
+                                now + Duration::from_millis(settings.cursor_blink_interval_ms),
+                            );
+                        }
+                    } else if next_cursor_blink.is_some_and(|deadline| now >= deadline) {
+                        terminal.set_cursor_blink_phase(!terminal.cursor_blink_phase());
+                        next_cursor_blink =
+                            Some(now + Duration::from_millis(settings.cursor_blink_interval_ms));
+                        window.request_redraw();
+                    }
                     if !terminal.synchronized_output() && pending_terminal_redraw {
                         pending_terminal_redraw = false;
                         window.request_redraw();
                     }
-                    let wake_at = sync_output_deadline
-                        .map_or(next_config_check, |deadline: Instant| {
-                            deadline.min(next_config_check)
-                        });
+                    let wake_at = [
+                        Some(next_config_check),
+                        sync_output_deadline,
+                        next_cursor_blink,
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .min()
+                    .expect("the config timer is always scheduled");
                     target.set_control_flow(ControlFlow::WaitUntil(wake_at));
                 }
                 _ => {}

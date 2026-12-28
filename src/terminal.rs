@@ -102,6 +102,7 @@ pub struct Terminal {
     mouse_tracking_mode: u8,
     sgr_mouse_mode: bool,
     synchronized_output: bool,
+    cursor_blink_phase: bool,
     pub cursor_visible: bool,
     pub title: Option<String>,
 }
@@ -136,12 +137,14 @@ impl Terminal {
             mouse_tracking_mode: 0,
             sgr_mouse_mode: false,
             synchronized_output: false,
+            cursor_blink_phase: true,
             cursor_visible: true,
             title: None,
         }
     }
 
     pub fn feed(&mut self, bytes: &[u8]) {
+        self.cursor_blink_phase = true;
         let mut parser = std::mem::replace(&mut self.parser, Parser::new());
         parser.advance(self, bytes);
         self.parser = parser;
@@ -177,7 +180,15 @@ impl Terminal {
     }
 
     pub fn cursor_is_visible(&self) -> bool {
-        self.cursor_visible && self.view_offset == 0
+        self.cursor_visible && self.cursor_blink_phase && self.view_offset == 0
+    }
+
+    pub fn cursor_blink_phase(&self) -> bool {
+        self.cursor_blink_phase
+    }
+
+    pub fn set_cursor_blink_phase(&mut self, visible: bool) {
+        self.cursor_blink_phase = visible;
     }
 
     pub fn application_cursor_keys(&self) -> bool {

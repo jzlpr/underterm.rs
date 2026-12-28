@@ -9,6 +9,8 @@ pub struct Settings {
     pub scrollback: usize,
     pub wheel_lines: usize,
     pub shell: Option<String>,
+    pub cursor_blink: bool,
+    pub cursor_blink_interval_ms: u64,
 }
 
 impl Default for Settings {
@@ -20,6 +22,8 @@ impl Default for Settings {
             scrollback: 10_000,
             wheel_lines: 3,
             shell: None,
+            cursor_blink: false,
+            cursor_blink_interval_ms: 500,
         }
     }
 }
@@ -70,6 +74,9 @@ impl Settings {
                 "wheel-lines" => {
                     parse_integer(value, 1, 50).map(|number| settings.wheel_lines = number)
                 }
+                "cursor-blink" => parse_bool(value).map(|enabled| settings.cursor_blink = enabled),
+                "cursor-blink-interval" => parse_integer(value, 100, 2000)
+                    .map(|milliseconds| settings.cursor_blink_interval_ms = milliseconds as u64),
                 "shell" if !value.is_empty() => {
                     settings.shell = Some(value.to_owned());
                     Some(())
@@ -115,4 +122,12 @@ fn parse_number(value: &str, minimum: f32, maximum: f32) -> Option<f32> {
 fn parse_integer(value: &str, minimum: usize, maximum: usize) -> Option<usize> {
     let number = value.parse::<usize>().ok()?;
     (minimum..=maximum).contains(&number).then_some(number)
+}
+
+fn parse_bool(value: &str) -> Option<bool> {
+    match value {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    }
 }
