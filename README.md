@@ -10,6 +10,7 @@ This is an incremental Rust port of the C project. The terminal core and everyda
 - Starts the user's `$SHELL` (or `/bin/sh`) in a PTY and keeps the PTY size in sync with the window.
 - Draws text with a system monospace font using CPU-rendered pixels.
 - Handles common cursor movement, erase, SGR colors (including indexed and true color), title changes, and cursor visibility.
+- Renders SGR faint text and strikethrough, alongside bold, underline, and inverse text.
 - Supports CSI insert, delete, erase, and scroll operations for characters and screen rows.
 - Honors DEC synchronized output (`?2026h` / `?2026l`) so full-screen redraws are presented together.
 - Can blink the cursor at a configurable interval with `cursor-blink` and `cursor-blink-interval` settings.
