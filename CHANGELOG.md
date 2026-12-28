@@ -1,0 +1,16 @@
+# Changelog
+
+## 0.2.0
+
+### Added
+
+- Added a Linux terminal window with CPU-rendered text, a PTY-backed shell, and automatic PTY resizing on Wayland and X11.
+- Added cursor movement, alternate-screen handling, title updates, cursor visibility, SGR colors (including indexed and true color), bold, underline, inverse, faint, and strikethrough text.
+- Added CSI character and row insertion, deletion, erasure, scrolling, device status replies, and cursor-position reports.
+- Added DEC application cursor keys, mouse tracking reports, bracketed paste, and synchronized output with a recovery timeout.
+- Added configurable scrollback, mouse-wheel and keyboard navigation, a draggable scrollbar, and soft-wrap reflow on window resize.
+- Added mouse text selection, double-click word selection, triple-click row selection, clipboard copy and paste, middle-click paste, and shell-quoted file drop.
+- Added incremental scrollback search, OSC 8 clickable links, and OSC 133 prompt navigation.
+- Added startup settings and live reload for font size, window size, scrollback, wheel speed, shell, cursor blinking, and click timing.
+- Migrated the window event loop to winit's `ApplicationHandler` API.
+
