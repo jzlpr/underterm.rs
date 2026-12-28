@@ -260,6 +260,27 @@ fn main() -> Result<()> {
                                 selecting = false;
                                 return;
                             }
+                            if button == MouseButton::Middle {
+                                if state == ElementState::Pressed
+                                    && let Some(clipboard) = clipboard.as_mut()
+                                {
+                                    match clipboard.get_text() {
+                                        Ok(text) => {
+                                            if let Err(error) =
+                                                shell.write(&terminal.paste_bytes(&text))
+                                            {
+                                                eprintln!(
+                                                    "underterm.rs: could not paste clipboard: {error}"
+                                                );
+                                            }
+                                        }
+                                        Err(error) => eprintln!(
+                                            "underterm.rs: could not read clipboard: {error}"
+                                        ),
+                                    }
+                                }
+                                return;
+                            }
                             if button != MouseButton::Left {
                                 return;
                             }
