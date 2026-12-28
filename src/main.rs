@@ -529,6 +529,7 @@ fn main() -> Result<()> {
                             settings = updated;
                             wheel_lines = settings.wheel_lines;
                             terminal.set_scrollback_limit(settings.scrollback);
+                            terminal.set_cursor_shape(settings.cursor_shape);
                             terminal.set_cursor_blink_phase(true);
                             next_cursor_blink = settings.cursor_blink.then(|| {
                                 Instant::now()

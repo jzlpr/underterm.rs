@@ -5,6 +5,14 @@ use vte::{Params, Parser, Perform};
 const DEFAULT_FG: u32 = 0xeeeeee;
 const DEFAULT_BG: u32 = 0x111318;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CursorShape {
+    Block,
+    #[default]
+    Underline,
+    Bar,
+}
+
 #[derive(Clone, Copy)]
 pub struct Cell {
     pub character: char,
@@ -116,6 +124,7 @@ pub struct Terminal {
     sgr_mouse_mode: bool,
     synchronized_output: bool,
     cursor_blink_phase: bool,
+    cursor_shape: CursorShape,
     pub cursor_visible: bool,
     pub title: Option<String>,
 }
@@ -151,6 +160,7 @@ impl Terminal {
             sgr_mouse_mode: false,
             synchronized_output: false,
             cursor_blink_phase: true,
+            cursor_shape: CursorShape::default(),
             cursor_visible: true,
             title: None,
         }
@@ -198,6 +208,14 @@ impl Terminal {
 
     pub fn cursor_blink_phase(&self) -> bool {
         self.cursor_blink_phase
+    }
+
+    pub fn cursor_shape(&self) -> CursorShape {
+        self.cursor_shape
+    }
+
+    pub fn set_cursor_shape(&mut self, shape: CursorShape) {
+        self.cursor_shape = shape;
     }
 
     pub fn set_cursor_blink_phase(&mut self, visible: bool) {
@@ -1140,6 +1158,13 @@ impl Perform for Terminal {
             'S' => self.scroll_screen_up(first),
             'T' => self.scroll_screen_down(first),
             'm' => self.handle_sgr(&values),
+            'q' if intermediates.contains(&b' ') => {
+                self.cursor_shape = match values.first().copied().unwrap_or(0) {
+                    1 | 2 => CursorShape::Block,
+                    5 | 6 => CursorShape::Bar,
+                    _ => CursorShape::Underline,
+                };
+            }
             's' => self.saved_cursor = (self.cursor_row, self.cursor_column),
             'u' => {
                 self.cursor_row = self.saved_cursor.0.min(self.rows - 1);

@@ -3,6 +3,7 @@
 # font-size: 6-48; columns: 20-512; rows: 5-200.
 # scrollback: 0-1000000; wheel-lines: 1-50.
 # cursor-blink: true/false; cursor-blink-interval: 100-2000 ms.
+# cursor-shape: block, underline, or bar. Terminal applications may change it with DECSCUSR.
 # double-click-time: 100-1000 ms.
 font-size = 16
 columns = 96
@@ -11,5 +12,6 @@ scrollback = 10000
 wheel-lines = 3
 cursor-blink = false
 cursor-blink-interval = 500
+cursor-shape = underline
 double-click-time = 400
 # shell = /bin/bash

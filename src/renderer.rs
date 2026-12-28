@@ -1,4 +1,4 @@
-use crate::terminal::Terminal;
+use crate::terminal::{CursorShape, Terminal};
 use anyhow::{Result, anyhow};
 use fontdb::{Database, Family, Query, Stretch, Style, Weight};
 use fontdue::{Font, FontSettings, Metrics};
@@ -245,16 +245,62 @@ impl Renderer {
         }
         if terminal.cursor_is_visible() {
             let (row, column) = terminal.cursor();
-            fill_rect(
-                pixels,
-                width,
-                height,
-                PADDING + column * self.cell_width,
-                PADDING + row * self.cell_height + self.cell_height.saturating_sub(2),
-                self.cell_width,
-                2,
-                0x00e5_c07b,
-            );
+            let left = PADDING + column * self.cell_width;
+            let top = PADDING + row * self.cell_height;
+            let cursor_color = 0x00e5_c07b;
+            match terminal.cursor_shape() {
+                CursorShape::Block => {
+                    fill_rect(
+                        pixels,
+                        width,
+                        height,
+                        left,
+                        top,
+                        self.cell_width,
+                        self.cell_height,
+                        cursor_color,
+                    );
+                    let cell = terminal.cell(row, column);
+                    if cell.character != ' ' {
+                        let glyph_color = if cell.inverse {
+                            cell.foreground
+                        } else {
+                            cell.background
+                        };
+                        self.draw_glyph(
+                            pixels,
+                            width,
+                            height,
+                            cell.character,
+                            left,
+                            top,
+                            glyph_color,
+                            cell.bold,
+                            cell.italic,
+                        );
+                    }
+                }
+                CursorShape::Underline => fill_rect(
+                    pixels,
+                    width,
+                    height,
+                    left,
+                    top + self.cell_height.saturating_sub(2),
+                    self.cell_width,
+                    2,
+                    cursor_color,
+                ),
+                CursorShape::Bar => fill_rect(
+                    pixels,
+                    width,
+                    height,
+                    left,
+                    top,
+                    2.min(self.cell_width),
+                    self.cell_height,
+                    cursor_color,
+                ),
+            }
         }
         if let Some(query) = terminal.search_prompt() {
             let top = height.saturating_sub(self.cell_height + PADDING / 2);
