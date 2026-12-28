@@ -1103,12 +1103,18 @@ impl Perform for Terminal {
                 self.cursor_row = self.saved_cursor.0.min(self.rows - 1);
                 self.cursor_column = self.saved_cursor.1.min(self.columns - 1);
             }
-            'n' if values.first() == Some(&6) => {
-                self.responses.push(
+            'n' => match (intermediates.contains(&b'?'), values.first().copied()) {
+                (false, Some(5)) => self.responses.push(b"\x1b[0n".to_vec()),
+                (false, Some(6)) => self.responses.push(
                     format!("\x1b[{};{}R", self.cursor_row + 1, self.cursor_column + 1)
                         .into_bytes(),
-                );
-            }
+                ),
+                (true, Some(6)) => self.responses.push(
+                    format!("\x1b[?{};{}R", self.cursor_row + 1, self.cursor_column + 1)
+                        .into_bytes(),
+                ),
+                _ => {}
+            },
             'c' => self.responses.push(b"\x1b[?1;2c".to_vec()),
             'h' | 'l' if intermediates.contains(&b'?') => {
                 if values.contains(&1) {
