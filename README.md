@@ -28,6 +28,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Can blink the cursor at a configurable interval with `cursor-blink` and `cursor-blink-interval` settings.
 - Supports block, underline, and bar cursor shapes through `cursor-shape`; terminal applications can also select a shape with DECSCUSR (`CSI Ps SP q`).
 - Supports the alternate screen used by many full-screen terminal programs.
+- Restores the prior SGR colors and text style when leaving the alternate screen.
 - Supports DEC automatic line wrapping (`CSI ?7h` / `CSI ?7l`).
 - Supports DEC top/bottom scroll margins (`CSI top;bottom r`) and origin mode (`CSI ?6h` / `CSI ?6l`).
 - Retains up to 10,000 rows when output scrolls and lets the mouse wheel browse that history.

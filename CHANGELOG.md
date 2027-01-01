@@ -6,6 +6,7 @@
 
 - Added `CSI 3 J` to clear scrollback while preserving the visible screen.
 - Added RIS (`ESC c`) to reset terminal state and clear screen history.
+- Preserved cursor SGR colors and text attributes across alternate-screen switches.
 - Added ANSI insert mode (`CSI 4 h` / `CSI 4 l`).
 - Added CSI horizontal and vertical relative cursor positioning.
 - Added SGR attribute preservation to cursor save/restore sequences.

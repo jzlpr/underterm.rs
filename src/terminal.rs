@@ -123,7 +123,7 @@ pub struct Terminal {
     scrollback_wrapped: VecDeque<bool>,
     prompt_marks: VecDeque<usize>,
     view_offset: usize,
-    saved_main_screen: Option<(Vec<Vec<Cell>>, Vec<bool>, usize, usize)>,
+    saved_main_screen: Option<(Vec<Vec<Cell>>, Vec<bool>, usize, usize, Attributes)>,
     cursor_row: usize,
     cursor_column: usize,
     saved_cursor: (usize, usize),
@@ -656,7 +656,7 @@ impl Terminal {
             for line in &mut self.scrollback {
                 line.resize(columns, Cell::default());
             }
-            if let Some((main_screen, _, _, _)) = &mut self.saved_main_screen {
+            if let Some((main_screen, _, _, _, _)) = &mut self.saved_main_screen {
                 for line in main_screen {
                     line.resize(columns, Cell::default());
                 }
@@ -679,7 +679,7 @@ impl Terminal {
                 }
             }
         }
-        if let Some((main_screen, main_wrapped, _, _)) = &mut self.saved_main_screen {
+        if let Some((main_screen, main_wrapped, _, _, _)) = &mut self.saved_main_screen {
             if main_screen.len() > rows {
                 main_screen.truncate(rows);
                 main_wrapped.truncate(rows);
@@ -994,16 +994,20 @@ impl Terminal {
                 main_wrapped,
                 self.cursor_row,
                 self.cursor_column,
+                self.attributes,
             ));
             self.cursor_row = 0;
             self.cursor_column = 0;
             self.view_offset = 0;
         } else if !enabled {
-            if let Some((main_screen, main_wrapped, row, column)) = self.saved_main_screen.take() {
+            if let Some((main_screen, main_wrapped, row, column, attributes)) =
+                self.saved_main_screen.take()
+            {
                 self.lines = main_screen;
                 self.line_wrapped = main_wrapped;
                 self.cursor_row = row.min(self.rows - 1);
                 self.cursor_column = column.min(self.columns - 1);
+                self.attributes = attributes;
             }
         }
     }
