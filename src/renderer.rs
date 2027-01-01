@@ -137,7 +137,11 @@ impl Renderer {
     }
 
     pub fn draw(&mut self, pixels: &mut [u32], width: usize, height: usize, terminal: &Terminal) {
-        pixels.fill(0x0011_1318);
+        pixels.fill(if terminal.reverse_video() {
+            0x00ee_eeee
+        } else {
+            0x0011_1318
+        });
         for row in 0..terminal.rows() {
             for column in 0..terminal.columns() {
                 let cell = terminal.cell(row, column);
@@ -146,6 +150,9 @@ impl Renderer {
                 } else {
                     (cell.foreground, cell.background)
                 };
+                if terminal.reverse_video() {
+                    std::mem::swap(&mut foreground, &mut background);
+                }
                 if cell.faint {
                     foreground = dim_color(foreground, background);
                 }

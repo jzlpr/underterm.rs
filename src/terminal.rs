@@ -133,6 +133,7 @@ pub struct Terminal {
     mouse_tracking_mode: u8,
     sgr_mouse_mode: bool,
     synchronized_output: bool,
+    reverse_video: bool,
     cursor_blink_phase: bool,
     cursor_shape: CursorShape,
     pub cursor_visible: bool,
@@ -173,6 +174,7 @@ impl Terminal {
             mouse_tracking_mode: 0,
             sgr_mouse_mode: false,
             synchronized_output: false,
+            reverse_video: false,
             cursor_blink_phase: true,
             cursor_shape: CursorShape::default(),
             cursor_visible: true,
@@ -242,6 +244,10 @@ impl Terminal {
 
     pub fn focus_reporting(&self) -> bool {
         self.focus_reporting
+    }
+
+    pub fn reverse_video(&self) -> bool {
+        self.reverse_video
     }
 
     pub fn mouse_tracking_mode(&self) -> u8 {
@@ -1249,6 +1255,9 @@ impl Perform for Terminal {
                 }
                 if values.contains(&25) {
                     self.cursor_visible = action == 'h';
+                }
+                if values.contains(&5) {
+                    self.reverse_video = action == 'h';
                 }
                 if values.contains(&2004) {
                     self.bracketed_paste = action == 'h';
