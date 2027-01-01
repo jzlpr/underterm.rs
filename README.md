@@ -57,6 +57,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports CSI CHT/CBT (`CSI n I` / `CSI n Z`) to move forward or backward between tab stops.
 - Answers device status and cursor-position reports (`CSI 5n`, `CSI 6n`, and DEC-private `CSI ?6n`).
 - Answers `CSI 18 t` with the current terminal grid size in rows and columns.
+- Answers secondary device-attribute queries (`CSI > c`) with a generic VT100 identity.
 
 ## Build and run
 
