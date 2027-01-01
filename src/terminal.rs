@@ -113,6 +113,9 @@ pub struct Terminal {
     parser: Parser,
     rows: usize,
     columns: usize,
+    scroll_top: usize,
+    scroll_bottom: usize,
+    origin_mode: bool,
     scrollback_limit: usize,
     lines: Vec<Vec<Cell>>,
     line_wrapped: Vec<bool>,
@@ -155,6 +158,9 @@ impl Terminal {
             parser: Parser::new(),
             rows,
             columns,
+            scroll_top: 0,
+            scroll_bottom: rows - 1,
+            origin_mode: false,
             scrollback_limit,
             lines: vec![vec![Cell::default(); columns]; rows],
             line_wrapped: vec![false; rows],
@@ -596,16 +602,17 @@ impl Terminal {
 
     fn adjust_prompt_marks_for_screen_scroll(&mut self, down: bool) {
         let screen_start = self.scrollback.len();
-        let screen_end = screen_start + self.rows;
+        let region_start = screen_start + self.scroll_top;
+        let region_end = screen_start + self.scroll_bottom + 1;
         self.prompt_marks = self
             .prompt_marks
             .iter()
             .filter_map(|mark| {
-                if *mark < screen_start || *mark >= screen_end {
+                if *mark < region_start || *mark >= region_end {
                     Some(*mark)
                 } else if down {
-                    mark.checked_add(1).filter(|shifted| *shifted < screen_end)
-                } else if *mark == screen_start {
+                    mark.checked_add(1).filter(|shifted| *shifted < region_end)
+                } else if *mark == region_start {
                     None
                 } else {
                     Some(mark - 1)
@@ -622,6 +629,17 @@ impl Terminal {
         self.selection = None;
         let rows = rows.max(1);
         let columns = columns.max(1);
+        let had_full_scroll_region = self.scroll_top == 0 && self.scroll_bottom + 1 == self.rows;
+        self.scroll_top = self.scroll_top.min(rows - 1);
+        self.scroll_bottom = if had_full_scroll_region {
+            rows - 1
+        } else {
+            self.scroll_bottom.min(rows - 1)
+        };
+        if self.scroll_top >= self.scroll_bottom {
+            self.scroll_top = 0;
+            self.scroll_bottom = rows - 1;
+        }
         self.resize_tab_stops(columns);
         if columns != self.columns && self.saved_main_screen.is_none() {
             self.reflow(columns, rows);
@@ -938,23 +956,22 @@ impl Terminal {
     }
 
     fn line_feed(&mut self) {
-        if self.cursor_row + 1 < self.rows {
-            self.cursor_row += 1;
-        } else {
-            let line = self.lines.remove(0);
-            let wrapped = self.line_wrapped.remove(0);
-            self.selection = None;
-            if self.saved_main_screen.is_none() {
+        if self.cursor_row == self.scroll_bottom {
+            if self.scroll_top == 0
+                && self.scroll_bottom + 1 == self.rows
+                && self.saved_main_screen.is_none()
+            {
                 if self.view_offset > 0 {
                     self.view_offset = self.view_offset.saturating_add(1);
                 }
-                self.scrollback.push_back(line);
-                self.scrollback_wrapped.push_back(wrapped);
+                self.scrollback.push_back(self.lines[0].clone());
+                self.scrollback_wrapped.push_back(self.line_wrapped[0]);
                 self.trim_scrollback();
                 self.view_offset = self.view_offset.min(self.scrollback.len());
             }
-            self.lines.push(vec![Cell::default(); self.columns]);
-            self.line_wrapped.push(false);
+            self.scroll_region_up(1, false);
+        } else if self.cursor_row + 1 < self.rows {
+            self.cursor_row += 1;
         }
     }
 
@@ -1057,24 +1074,32 @@ impl Terminal {
     }
 
     fn scroll_screen_up(&mut self, count: usize) {
-        let count = count.min(self.rows);
+        self.scroll_region_up(count, true);
+    }
+
+    fn scroll_region_up(&mut self, count: usize, adjust_prompt_marks: bool) {
+        let count = count.min(self.scroll_bottom - self.scroll_top + 1);
         for _ in 0..count {
-            self.adjust_prompt_marks_for_screen_scroll(false);
-            self.lines.remove(0);
-            self.lines.push(vec![Cell::default(); self.columns]);
-            self.line_wrapped.remove(0);
-            self.line_wrapped.push(false);
+            if adjust_prompt_marks {
+                self.adjust_prompt_marks_for_screen_scroll(false);
+            }
+            self.selection = None;
+            self.lines[self.scroll_top..=self.scroll_bottom].rotate_left(1);
+            self.lines[self.scroll_bottom] = vec![Cell::default(); self.columns];
+            self.line_wrapped[self.scroll_top..=self.scroll_bottom].rotate_left(1);
+            self.line_wrapped[self.scroll_bottom] = false;
         }
     }
 
     fn scroll_screen_down(&mut self, count: usize) {
-        let count = count.min(self.rows);
+        let count = count.min(self.scroll_bottom - self.scroll_top + 1);
         for _ in 0..count {
             self.adjust_prompt_marks_for_screen_scroll(true);
-            self.lines.pop();
-            self.lines.insert(0, vec![Cell::default(); self.columns]);
-            self.line_wrapped.pop();
-            self.line_wrapped.insert(0, false);
+            self.selection = None;
+            self.lines[self.scroll_top..=self.scroll_bottom].rotate_right(1);
+            self.lines[self.scroll_top] = vec![Cell::default(); self.columns];
+            self.line_wrapped[self.scroll_top..=self.scroll_bottom].rotate_right(1);
+            self.line_wrapped[self.scroll_top] = false;
         }
     }
 
@@ -1181,16 +1206,32 @@ impl Perform for Terminal {
             .filter(|value| *value != 0)
             .unwrap_or(1) as usize;
         match action {
-            'A' => self.cursor_row = self.cursor_row.saturating_sub(first),
-            'B' => self.cursor_row = (self.cursor_row + first).min(self.rows - 1),
+            'A' => {
+                let top = if self.origin_mode { self.scroll_top } else { 0 };
+                self.cursor_row = self.cursor_row.saturating_sub(first).max(top);
+            }
+            'B' | 'e' => {
+                let bottom = if self.origin_mode {
+                    self.scroll_bottom
+                } else {
+                    self.rows - 1
+                };
+                self.cursor_row = (self.cursor_row + first).min(bottom);
+            }
             'C' => self.cursor_column = (self.cursor_column + first).min(self.columns - 1),
             'D' => self.cursor_column = self.cursor_column.saturating_sub(first),
             'E' => {
-                self.cursor_row = (self.cursor_row + first).min(self.rows - 1);
+                let bottom = if self.origin_mode {
+                    self.scroll_bottom
+                } else {
+                    self.rows - 1
+                };
+                self.cursor_row = (self.cursor_row + first).min(bottom);
                 self.cursor_column = 0;
             }
             'F' => {
-                self.cursor_row = self.cursor_row.saturating_sub(first);
+                let top = if self.origin_mode { self.scroll_top } else { 0 };
+                self.cursor_row = self.cursor_row.saturating_sub(first).max(top);
                 self.cursor_column = 0;
             }
             'G' | '`' => {
@@ -1207,8 +1248,41 @@ impl Perform for Terminal {
                     .copied()
                     .filter(|value| *value != 0)
                     .unwrap_or(1) as usize;
-                self.cursor_row = row.saturating_sub(1).min(self.rows - 1);
+                self.cursor_row = if self.origin_mode {
+                    self.scroll_top
+                        + row
+                            .saturating_sub(1)
+                            .min(self.scroll_bottom - self.scroll_top)
+                } else {
+                    row.saturating_sub(1).min(self.rows - 1)
+                };
                 self.cursor_column = column.saturating_sub(1).min(self.columns - 1);
+            }
+            'd' => {
+                let row = first.saturating_sub(1);
+                self.cursor_row = if self.origin_mode {
+                    self.scroll_top + row.min(self.scroll_bottom - self.scroll_top)
+                } else {
+                    row.min(self.rows - 1)
+                };
+            }
+            'r' => {
+                let top = values
+                    .first()
+                    .copied()
+                    .filter(|value| *value != 0)
+                    .unwrap_or(1) as usize;
+                let bottom = values
+                    .get(1)
+                    .copied()
+                    .filter(|value| *value != 0)
+                    .unwrap_or(self.rows as u16) as usize;
+                if top < bottom && bottom <= self.rows {
+                    self.scroll_top = top - 1;
+                    self.scroll_bottom = bottom - 1;
+                    self.cursor_row = if self.origin_mode { self.scroll_top } else { 0 };
+                    self.cursor_column = 0;
+                }
             }
             'J' => match values.first().copied().unwrap_or(0) {
                 2 | 3 => self.clear_screen(),
@@ -1321,6 +1395,11 @@ impl Perform for Terminal {
                 if values.contains(&7) {
                     self.auto_wrap = action == 'h';
                 }
+                if values.contains(&6) {
+                    self.origin_mode = action == 'h';
+                    self.cursor_row = if self.origin_mode { self.scroll_top } else { 0 };
+                    self.cursor_column = 0;
+                }
                 if values.contains(&2004) {
                     self.bracketed_paste = action == 'h';
                 }
@@ -1347,7 +1426,13 @@ impl Perform for Terminal {
                 self.line_feed();
                 self.cursor_column = 0;
             }
-            b'M' => self.cursor_row = self.cursor_row.saturating_sub(1),
+            b'M' => {
+                if self.cursor_row == self.scroll_top {
+                    self.scroll_screen_down(1);
+                } else {
+                    self.cursor_row = self.cursor_row.saturating_sub(1);
+                }
+            }
             b'H' => self.tab_stops[self.cursor_column] = true,
             b'=' => self.application_keypad = true,
             b'>' => self.application_keypad = false,

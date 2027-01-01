@@ -14,6 +14,7 @@
 - Added CSI REP to repeat the previous printed character.
 - Added CSI CHT/CBT movement between horizontal tab stops.
 - Added SGR double underline (`21`, disabled with `24`).
+- Added DEC scroll margins and origin mode for full-screen terminal applications.
 - Added CSI character and row insertion, deletion, erasure, scrolling, device status replies, cursor-position reports, and DECSCUSR cursor shapes.
 - Added DEC application cursor keys, mouse tracking and focus reports, bracketed paste, and synchronized output with a recovery timeout.
 - Added configurable scrollback, mouse-wheel and keyboard navigation, a draggable scrollbar, and soft-wrap reflow on window resize.
