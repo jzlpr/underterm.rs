@@ -1174,6 +1174,7 @@ impl Terminal {
             12 => Some(self.cursor_blink_override.unwrap_or(false)),
             3 => Some(self.column_mode_132),
             40 => Some(self.allow_132_columns),
+            9 => Some(self.mouse_tracking_mode == 4),
             25 => Some(self.cursor_visible),
             67 => Some(self.backarrow_sends_bs),
             47 | 1047 | 1049 => Some(self.saved_main_screen.is_some()),
@@ -1737,7 +1738,7 @@ impl Perform for Terminal {
                 if values.contains(&1004) {
                     self.focus_reporting = action == 'h';
                 }
-                for (value, mode) in [(1000, 1), (1002, 2), (1003, 3)] {
+                for (value, mode) in [(9, 4), (1000, 1), (1002, 2), (1003, 3)] {
                     if values.contains(&value) {
                         if action == 'h' {
                             self.mouse_tracking_mode = mode;
