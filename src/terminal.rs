@@ -23,6 +23,7 @@ pub struct Cell {
     pub concealed: bool,
     pub italic: bool,
     pub underline: bool,
+    pub overline: bool,
     pub strikethrough: bool,
     pub inverse: bool,
     pub link_id: Option<usize>,
@@ -65,6 +66,7 @@ impl Default for Cell {
             concealed: false,
             italic: false,
             underline: false,
+            overline: false,
             strikethrough: false,
             inverse: false,
             link_id: None,
@@ -81,6 +83,7 @@ struct Attributes {
     concealed: bool,
     italic: bool,
     underline: bool,
+    overline: bool,
     strikethrough: bool,
     inverse: bool,
 }
@@ -95,6 +98,7 @@ impl Default for Attributes {
             concealed: false,
             italic: false,
             underline: false,
+            overline: false,
             strikethrough: false,
             inverse: false,
         }
@@ -788,6 +792,7 @@ impl Terminal {
             concealed: self.attributes.concealed,
             italic: self.attributes.italic,
             underline: self.attributes.underline,
+            overline: self.attributes.overline,
             strikethrough: self.attributes.strikethrough,
             inverse: self.attributes.inverse,
             link_id: self.active_link,
@@ -877,6 +882,7 @@ impl Terminal {
             concealed: self.attributes.concealed,
             italic: self.attributes.italic,
             underline: self.attributes.underline,
+            overline: self.attributes.overline,
             strikethrough: self.attributes.strikethrough,
             inverse: self.attributes.inverse,
             link_id: self.active_link,
@@ -1044,6 +1050,7 @@ impl Terminal {
                 3 => self.attributes.italic = true,
                 9 => self.attributes.strikethrough = true,
                 4 => self.attributes.underline = true,
+                53 => self.attributes.overline = true,
                 7 => self.attributes.inverse = true,
                 22 => {
                     self.attributes.bold = false;
@@ -1052,6 +1059,7 @@ impl Terminal {
                 29 => self.attributes.strikethrough = false,
                 23 => self.attributes.italic = false,
                 24 => self.attributes.underline = false,
+                55 => self.attributes.overline = false,
                 28 => self.attributes.concealed = false,
                 27 => self.attributes.inverse = false,
                 30..=37 => self.attributes.foreground = ansi_color(params[index] - 30, false),
@@ -1331,6 +1339,7 @@ fn is_default_blank(cell: Cell) -> bool {
         && !cell.faint
         && !cell.italic
         && !cell.underline
+        && !cell.overline
         && !cell.strikethrough
         && !cell.inverse
         && cell.link_id.is_none()

@@ -196,6 +196,18 @@ impl Renderer {
                         foreground,
                     );
                 }
+                if !cell.concealed && cell.overline {
+                    fill_rect(
+                        pixels,
+                        width,
+                        height,
+                        left,
+                        top,
+                        self.cell_width,
+                        1,
+                        foreground,
+                    );
+                }
                 if !cell.concealed && cell.strikethrough {
                     fill_rect(
                         pixels,
