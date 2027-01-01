@@ -116,6 +116,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports G2/G3 charset designation (`ESC *` / `ESC +`), locking shifts (`ESC n` / `ESC o`), and single shifts (`ESC N` / `ESC O`).
 - Supports ISO 2022 right locking shifts (LS1R/LS2R/LS3R, `ESC ~` / `ESC }` / `ESC |`) in single-byte mode (`ESC % @`). Use `ESC % G` to return to UTF-8.
 - Accepts raw 8-bit C1 controls and selects 7-bit or 8-bit C1 reply encoding with S7C1T (`ESC SP F`) and S8C1T (`ESC SP G`).
+- Supports DECSCL (`CSI Pl;Pc "p`) to select VT100–VT500 conformance level, reset terminal modes, and choose 7-bit or 8-bit C1 response encoding. DECRQSS (`DCS $ q "p ST`) reports the active setting.
 - Supports DEC double-height top/bottom and double-width line attributes (`ESC # 3` through `ESC # 6`). Rows keep their DEC line attributes during width reflow.
 - Answers DECID (`ESC Z`) with a primary device-attributes response.
 - Saves and restores supported DEC private modes with `CSI ? Ps s` and `CSI ? Ps r`.

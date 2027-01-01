@@ -245,6 +245,7 @@ pub struct Terminal {
     single_shift: Option<usize>,
     saved_dec_modes: Vec<(u16, bool)>,
     modify_other_keys_level: u8,
+    conformance_level: u8,
     c1_8bit_output: bool,
     utf8_continuation_bytes: u8,
 }
@@ -338,6 +339,7 @@ impl Terminal {
             single_shift: None,
             saved_dec_modes: Vec::new(),
             modify_other_keys_level: 0,
+            conformance_level: 65,
             c1_8bit_output: false,
             utf8_continuation_bytes: 0,
         }
@@ -1470,6 +1472,7 @@ impl Terminal {
 
     fn hard_reset(&mut self) {
         self.soft_reset();
+        self.conformance_level = 65;
         self.saved_main_screen = None;
         self.saved_main_line_modes = None;
         self.lines = vec![vec![Cell::default(); self.columns]; self.rows];
@@ -2366,6 +2369,18 @@ impl Perform for Terminal {
                 }
             }
             'p' if intermediates.contains(&b'!') => self.soft_reset(),
+            'p' if intermediates.contains(&b'"') => {
+                let Some(level @ 61..=65) = values.first().copied() else {
+                    return;
+                };
+                let control_mode = values.get(1).copied().unwrap_or(0);
+                if level != 61 && control_mode > 2 {
+                    return;
+                }
+                self.soft_reset();
+                self.conformance_level = level as u8;
+                self.c1_8bit_output = level != 61 && control_mode != 1;
+            }
             'p' if intermediates.contains(&b'$') => {
                 let private = intermediates.contains(&b'?');
                 for mode in values {
@@ -2703,6 +2718,11 @@ impl Perform for Terminal {
         if self.decrqss_active {
             let response = match self.dcs_payload.as_slice() {
                 b"m" => format!("\x1bP1$r{}m\x1b\\", self.sgr_status_string()),
+                b"\"p" => format!(
+                    "\x1bP1$r{};{}\"p\x1b\\",
+                    self.conformance_level,
+                    if self.c1_8bit_output { 0 } else { 1 }
+                ),
                 b"r" => format!(
                     "\x1bP1$r{};{}r\x1b\\",
                     self.scroll_top + 1,

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+### Added
+
+- Added DECSCL conformance-level selection and its DECRQSS status response for 7-bit/8-bit C1 output mode.
+
 ## 0.6.0
 
 ### Added
