@@ -150,6 +150,7 @@ pub struct Terminal {
     cursor_shape: CursorShape,
     pub cursor_visible: bool,
     pub title: Option<String>,
+    title_stack: Vec<Option<String>>,
 }
 
 impl Terminal {
@@ -199,6 +200,7 @@ impl Terminal {
             cursor_shape: CursorShape::default(),
             cursor_visible: true,
             title: None,
+            title_stack: Vec::new(),
         }
     }
 
@@ -1054,6 +1056,7 @@ impl Terminal {
         self.links.clear();
         self.search = None;
         self.responses.clear();
+        self.title_stack.clear();
         self.title = Some("underterm.rs".to_owned());
     }
 
@@ -1573,6 +1576,16 @@ impl Perform for Terminal {
     }
 
     fn osc_dispatch(&mut self, params: &[&[u8]], _bell_terminated: bool) {
+        if params.first().is_some_and(|command| *command == b"22") {
+            self.title_stack.push(self.title.clone());
+            return;
+        }
+        if params.first().is_some_and(|command| *command == b"23") {
+            if let Some(title) = self.title_stack.pop() {
+                self.title = Some(title.unwrap_or_else(|| "underterm.rs".to_owned()));
+            }
+            return;
+        }
         if params.first().is_some_and(|command| *command == b"133") {
             if params
                 .get(1)
