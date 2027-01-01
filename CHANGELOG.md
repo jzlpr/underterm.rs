@@ -31,6 +31,7 @@
 - Added DECRQSS reporting of current SGR attributes.
 - Added DECRQSS reports for vertical and horizontal margins.
 - Added DECRQSS reports for DECSCUSR cursor style and DECSCA protection state.
+- Added colon-form indexed and RGB SGR colors for foreground, background, and underline.
 - Added pixel-size window requests with `CSI 4;height;width t`.
 - Added window-state (`CSI 11 t`) and screen-size (`CSI 19 t`) reports.
 - Added DECCOLM 80/132-column switching gated by DEC mode `?40`.
