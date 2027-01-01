@@ -1768,6 +1768,12 @@ impl Perform for Terminal {
                 let width = values[2].clamp(100, 8192);
                 self.pixel_window_resize_request = Some((u32::from(width), u32::from(height)));
             }
+            't' if values.first().copied() == Some(11) => {
+                self.responses.push(b"\x1b[2t".to_vec());
+            }
+            't' if values.first().copied() == Some(19) => self
+                .responses
+                .push(format!("\x1b[9;{};{}t", self.rows, self.columns).into_bytes()),
             't' if values.first().copied() == Some(18) => self
                 .responses
                 .push(format!("\x1b[8;{};{}t", self.rows, self.columns).into_bytes()),
