@@ -10,6 +10,7 @@
 - Added program-controlled window resizing with `CSI 8;rows;columns t`.
 - Added BEL (`\x07`) notifications through the window manager.
 - Added xterm function-key input sequences for F1 through F12.
+- Added xterm modified arrow and navigation key sequences for Shift, Alt, and Ctrl.
 - Added DEC backarrow mode to choose BS or DEL for Backspace.
 - Added a secondary device-attributes response for `CSI > c` queries.
 - Added tertiary device-attributes (`CSI = c`) with a zeroed DECRPTUI report.
