@@ -200,6 +200,7 @@ pub struct Terminal {
     bell_pending: bool,
     decrqss_active: bool,
     dcs_payload: Vec<u8>,
+    sgr_stack: Vec<Attributes>,
 }
 
 impl Terminal {
@@ -275,6 +276,7 @@ impl Terminal {
             bell_pending: false,
             decrqss_active: false,
             dcs_payload: Vec::new(),
+            sgr_stack: Vec::new(),
         }
     }
 
@@ -1264,6 +1266,7 @@ impl Terminal {
         self.links.clear();
         self.search = None;
         self.responses.clear();
+        self.sgr_stack.clear();
         self.title_stack.clear();
         self.title = Some("underterm.rs".to_owned());
     }
@@ -2023,6 +2026,16 @@ impl Perform for Terminal {
                 }
             }
             'm' => self.handle_sgr_params(params),
+            '{' if intermediates.contains(&b'#') => {
+                if self.sgr_stack.len() < 10 {
+                    self.sgr_stack.push(self.attributes);
+                }
+            }
+            '}' if intermediates.contains(&b'#') => {
+                if let Some(attributes) = self.sgr_stack.pop() {
+                    self.attributes = attributes;
+                }
+            }
             'p' if intermediates.contains(&b'!') => self.soft_reset(),
             'p' if intermediates.contains(&b'$') => {
                 let private = intermediates.contains(&b'?');
