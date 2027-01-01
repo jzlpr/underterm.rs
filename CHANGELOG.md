@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0
+## 0.3.0
 
 ### Added
 
@@ -15,8 +15,11 @@
 - Added save and restore of supported DEC private modes.
 - Added xterm icon-label and window-title reports.
 - Added xterm `modifyOtherKeys` modes and key encoding for modified characters and control keys.
-
 - Accepted `font_family` as an alias for the documented `font-family` config setting.
+
+## 0.2.0
+
+### Added
 
 - Added SGR framed (`51`) and encircled (`52`) text, reset by `54`.
 - Added SGR underline colors with indexed/RGB `58` and reset `59`.

@@ -1362,6 +1362,17 @@ impl Terminal {
         match mode {
             1 => self.application_cursor_keys = enabled,
             5 => self.reverse_video = enabled,
+            3 => {
+                let enabled = enabled && self.allow_132_columns;
+                if self.column_mode_132 != enabled {
+                    self.column_mode_132 = enabled;
+                    self.clear_screen();
+                    self.cursor_row = 0;
+                    self.cursor_column = 0;
+                    self.window_resize_request = Some((self.rows, if enabled { 132 } else { 80 }));
+                }
+            }
+            40 => self.allow_132_columns = enabled,
             6 => {
                 self.origin_mode = enabled;
                 self.cursor_row = if enabled { self.scroll_top } else { 0 };
@@ -1382,6 +1393,7 @@ impl Terminal {
                 self.left_margin = 0;
                 self.right_margin = self.columns - 1;
             }
+            47 | 1047 | 1049 => self.set_alternate_screen(enabled),
             9 => self.mouse_tracking_mode = if enabled { 4 } else { 0 },
             1000 => self.mouse_tracking_mode = if enabled { 1 } else { 0 },
             1002 => self.mouse_tracking_mode = if enabled { 2 } else { 0 },
