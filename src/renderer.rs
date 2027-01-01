@@ -171,7 +171,7 @@ impl Renderer {
                     self.cell_height,
                     background,
                 );
-                if cell.character != ' ' {
+                if cell.character != ' ' && !cell.concealed {
                     self.draw_glyph(
                         pixels,
                         width,
@@ -184,7 +184,7 @@ impl Renderer {
                         cell.italic,
                     );
                 }
-                if cell.underline || cell.link_id.is_some() {
+                if !cell.concealed && (cell.underline || cell.link_id.is_some()) {
                     fill_rect(
                         pixels,
                         width,
@@ -196,7 +196,7 @@ impl Renderer {
                         foreground,
                     );
                 }
-                if cell.strikethrough {
+                if !cell.concealed && cell.strikethrough {
                     fill_rect(
                         pixels,
                         width,
@@ -261,7 +261,7 @@ impl Renderer {
                         cursor_color,
                     );
                     let cell = terminal.cell(row, column);
-                    if cell.character != ' ' {
+                    if cell.character != ' ' && !cell.concealed {
                         let glyph_color = if cell.inverse {
                             cell.foreground
                         } else {
