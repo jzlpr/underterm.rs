@@ -812,6 +812,49 @@ fn key_bytes(
         }
     }
 
+    let function_key = match key {
+        Key::Named(NamedKey::F1) => Some((1, Some('P'), false)),
+        Key::Named(NamedKey::F2) => Some((1, Some('Q'), false)),
+        Key::Named(NamedKey::F3) => Some((1, Some('R'), false)),
+        Key::Named(NamedKey::F4) => Some((1, Some('S'), false)),
+        Key::Named(NamedKey::F5) => Some((15, None, false)),
+        Key::Named(NamedKey::F6) => Some((17, None, false)),
+        Key::Named(NamedKey::F7) => Some((18, None, false)),
+        Key::Named(NamedKey::F8) => Some((19, None, false)),
+        Key::Named(NamedKey::F9) => Some((20, None, false)),
+        Key::Named(NamedKey::F10) => Some((21, None, false)),
+        Key::Named(NamedKey::F11) => Some((23, None, false)),
+        Key::Named(NamedKey::F12) => Some((24, None, false)),
+        Key::Named(NamedKey::F13) => Some((1, Some('P'), true)),
+        Key::Named(NamedKey::F14) => Some((1, Some('Q'), true)),
+        Key::Named(NamedKey::F15) => Some((1, Some('R'), true)),
+        Key::Named(NamedKey::F16) => Some((1, Some('S'), true)),
+        Key::Named(NamedKey::F17) => Some((15, None, true)),
+        Key::Named(NamedKey::F18) => Some((17, None, true)),
+        Key::Named(NamedKey::F19) => Some((18, None, true)),
+        Key::Named(NamedKey::F20) => Some((19, None, true)),
+        Key::Named(NamedKey::F21) => Some((20, None, true)),
+        Key::Named(NamedKey::F22) => Some((21, None, true)),
+        Key::Named(NamedKey::F23) => Some((23, None, true)),
+        Key::Named(NamedKey::F24) => Some((24, None, true)),
+        _ => None,
+    };
+    if let Some((number, suffix, shifted_function_key)) = function_key
+        && (modifier_parameter > 1 || shifted_function_key)
+    {
+        let modifier = if shifted_function_key {
+            2 + 2 * u8::from(modifiers.alt_key()) + 4 * u8::from(modifiers.control_key())
+        } else {
+            modifier_parameter
+        };
+        let sequence = if let Some(suffix) = suffix {
+            format!("\x1b[{number};{modifier}{suffix}")
+        } else {
+            format!("\x1b[{number};{modifier}~")
+        };
+        return Some(sequence.into_bytes());
+    }
+
     let sequence = match key {
         Key::Named(NamedKey::F1) => Some("\x1bOP"),
         Key::Named(NamedKey::F2) => Some("\x1bOQ"),
