@@ -215,9 +215,9 @@ pub struct Terminal {
     clipboard_query_requests: Vec<Vec<u8>>,
     kitty_keyboard_flags: u8,
     kitty_keyboard_stack: Vec<u8>,
-    g0_charset: CharacterSet,
-    g1_charset: CharacterSet,
-    active_charset: u8,
+    charsets: [CharacterSet; 4],
+    active_charset: usize,
+    single_shift: Option<usize>,
     saved_dec_modes: Vec<(u16, bool)>,
     modify_other_keys_level: u8,
 }
@@ -301,9 +301,9 @@ impl Terminal {
             clipboard_query_requests: Vec::new(),
             kitty_keyboard_flags: 0,
             kitty_keyboard_stack: Vec::new(),
-            g0_charset: CharacterSet::Ascii,
-            g1_charset: CharacterSet::Ascii,
+            charsets: [CharacterSet::Ascii; 4],
             active_charset: 0,
+            single_shift: None,
             saved_dec_modes: Vec::new(),
             modify_other_keys_level: 0,
         }
@@ -1277,9 +1277,9 @@ impl Terminal {
         self.application_keypad = false;
         self.kitty_keyboard_flags = 0;
         self.kitty_keyboard_stack.clear();
-        self.g0_charset = CharacterSet::Ascii;
-        self.g1_charset = CharacterSet::Ascii;
+        self.charsets = [CharacterSet::Ascii; 4];
         self.active_charset = 0;
+        self.single_shift = None;
         self.saved_dec_modes.clear();
         self.modify_other_keys_level = 0;
         self.backarrow_sends_bs = false;
@@ -2568,7 +2568,10 @@ impl Perform for Terminal {
 
     fn esc_dispatch(&mut self, intermediates: &[u8], _ignore: bool, byte: u8) {
         self.wrap_pending = false;
-        if intermediates.contains(&b'(') || intermediates.contains(&b')') {
+        if intermediates
+            .iter()
+            .any(|intermediate| matches!(intermediate, b'(' | b')' | b'*' | b'+'))
+        {
             let charset = match byte {
                 b'B' => Some(CharacterSet::Ascii),
                 b'A' => Some(CharacterSet::UnitedKingdom),
@@ -2576,15 +2579,22 @@ impl Perform for Terminal {
                 _ => None,
             };
             if let Some(charset) = charset {
-                if intermediates.contains(&b'(') {
-                    self.g0_charset = charset;
-                } else {
-                    self.g1_charset = charset;
-                }
+                let index = match intermediates.first() {
+                    Some(b'(') => 0,
+                    Some(b')') => 1,
+                    Some(b'*') => 2,
+                    Some(b'+') => 3,
+                    _ => return,
+                };
+                self.charsets[index] = charset;
             }
             return;
         }
         match byte {
+            b'N' => self.single_shift = Some(2),
+            b'O' => self.single_shift = Some(3),
+            b'n' => self.active_charset = 2,
+            b'o' => self.active_charset = 3,
             b'7' => {
                 self.saved_cursor = (self.cursor_row, self.cursor_column);
                 self.saved_attributes = self.attributes;
@@ -2711,12 +2721,9 @@ impl Perform for Terminal {
 }
 
 impl Terminal {
-    fn translate_character(&self, character: char) -> char {
-        let charset = if self.active_charset == 0 {
-            self.g0_charset
-        } else {
-            self.g1_charset
-        };
+    fn translate_character(&mut self, character: char) -> char {
+        let index = self.single_shift.take().unwrap_or(self.active_charset);
+        let charset = self.charsets[index];
         match charset {
             CharacterSet::Ascii => character,
             CharacterSet::UnitedKingdom if character == '#' => '£',
