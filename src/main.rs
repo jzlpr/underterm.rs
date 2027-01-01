@@ -882,7 +882,11 @@ fn key_bytes(
         Key::Named(NamedKey::F24) => Some("\x1b[24;2~"),
         Key::Named(NamedKey::Enter) => Some("\r"),
         Key::Named(NamedKey::Backspace) => Some(if backarrow_sends_bs { "\x08" } else { "\x7f" }),
-        Key::Named(NamedKey::Tab) => Some("\t"),
+        Key::Named(NamedKey::Tab) => Some(if modifiers.shift_key() {
+            "\x1b[Z"
+        } else {
+            "\t"
+        }),
         Key::Named(NamedKey::Escape) => Some("\x1b"),
         Key::Named(NamedKey::ArrowUp) => Some(if application_cursor_keys {
             "\x1bOA"
