@@ -18,6 +18,7 @@
 - Added DECCOLM 80/132-column switching gated by DEC mode `?40`.
 - Added X10 mouse tracking mode `CSI ?9 h` / `CSI ?9 l` for button-press reports.
 - Added xterm alternate-scroll mode `CSI ?1007 h` / `CSI ?1007 l` for alternate-screen wheel input.
+- Added xterm function-key input sequences for F13 through F24.
 - Added DEC backarrow mode to choose BS or DEL for Backspace.
 - Added a secondary device-attributes response for `CSI > c` queries.
 - Added tertiary device-attributes (`CSI = c`) with a zeroed DECRPTUI report.
