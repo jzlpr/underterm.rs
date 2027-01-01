@@ -216,6 +216,9 @@ pub struct Terminal {
     reverse_wrap: bool,
     wrap_pending: bool,
     insert_mode: bool,
+    keyboard_action_mode: bool,
+    send_receive_mode: bool,
+    keyboard_leds: u8,
     newline_mode: bool,
     cursor_blink_phase: bool,
     text_blink_phase: bool,
@@ -310,6 +313,9 @@ impl Terminal {
             reverse_wrap: false,
             wrap_pending: false,
             insert_mode: false,
+            keyboard_action_mode: false,
+            send_receive_mode: true,
+            keyboard_leds: 0,
             newline_mode: false,
             cursor_blink_phase: true,
             text_blink_phase: true,
@@ -490,6 +496,15 @@ impl Terminal {
 
     pub fn application_keypad(&self) -> bool {
         self.application_keypad
+    }
+
+    pub fn keyboard_action_mode(&self) -> bool {
+        self.keyboard_action_mode
+    }
+
+    #[allow(dead_code)]
+    pub fn keyboard_leds(&self) -> u8 {
+        self.keyboard_leds
     }
 
     pub fn kitty_keyboard_flags(&self) -> u8 {
@@ -1455,6 +1470,9 @@ impl Terminal {
         self.reverse_wrap = false;
         self.wrap_pending = false;
         self.insert_mode = false;
+        self.keyboard_action_mode = false;
+        self.send_receive_mode = true;
+        self.keyboard_leds = 0;
         self.newline_mode = false;
         self.origin_mode = false;
         self.left_right_margin_mode = false;
@@ -2388,7 +2406,9 @@ impl Perform for Terminal {
                         self.dec_mode_state(mode)
                     } else {
                         match mode {
+                            2 => Some(self.keyboard_action_mode),
                             4 => Some(self.insert_mode),
+                            12 => Some(self.send_receive_mode),
                             20 => Some(self.newline_mode),
                             _ => None,
                         }
@@ -2408,6 +2428,13 @@ impl Perform for Terminal {
                     for _ in 0..first {
                         self.put_character(character);
                     }
+                }
+            }
+            'x' if intermediates.is_empty() => {
+                let request = values.first().copied().unwrap_or(0);
+                if request <= 1 {
+                    self.responses
+                        .push(format!("\x1b[{};1;1;128;128;1;0x", request + 2).into_bytes());
                 }
             }
             'I' => {
@@ -2461,6 +2488,16 @@ impl Perform for Terminal {
             },
             'q' if intermediates.contains(&b'"') => {
                 self.attributes.protected = values.first().copied() == Some(1);
+            }
+            'q' if intermediates.is_empty() => {
+                for led in &values {
+                    match *led {
+                        0 => self.keyboard_leds = 0,
+                        1..=3 => self.keyboard_leds |= 1 << (*led - 1),
+                        21..=23 => self.keyboard_leds &= !(1 << (*led - 21)),
+                        _ => {}
+                    }
+                }
             }
             's' if intermediates.contains(&b'?') => {
                 for mode in values.iter().copied().filter(|mode| *mode != 0) {
@@ -2692,8 +2729,14 @@ impl Perform for Terminal {
                 }
             }
             'h' | 'l' => {
+                if values.contains(&2) {
+                    self.keyboard_action_mode = action == 'h';
+                }
                 if values.contains(&4) {
                     self.insert_mode = action == 'h';
+                }
+                if values.contains(&12) {
+                    self.send_receive_mode = action == 'h';
                 }
                 if values.contains(&20) {
                     self.newline_mode = action == 'h';

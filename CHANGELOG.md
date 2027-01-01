@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0
+
+### Added
+
+- Added ANSI Keyboard Action Mode (`CSI 2 h/l`) to suppress or resume keyboard input to the PTY.
+- Added ANSI Send/Receive Mode (`CSI 12 h/l`) state tracking and DECRQM status replies.
+- Added standard ANSI DECRQM replies for Keyboard Action Mode and Send/Receive Mode.
+- Added DECREQTPARM replies for the terminal's fixed serial parameter profile.
+- Added DECLL state for Num Lock, Caps Lock, and Scroll Lock indicators.
+
 ## 0.7.0
 
 ### Added
