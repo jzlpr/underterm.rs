@@ -21,6 +21,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports RIS (`ESC c`) to reset modes, screen contents, scrollback, and the window title.
 - Answers DECRQM mode queries (`CSI ? Ps $ p`) with set, reset, or unrecognized status replies.
 - Renders SGR italic, faint, conceal, blink, overline, strikethrough, and double underline, alongside bold, underline, and inverse text.
+- Supports DECSCA-protected cells and selective erase (`CSI ? J/K`) that skips protected text.
 - Supports CSI insert, delete, erase, and scroll operations for characters and screen rows.
 - Supports ANSI insert mode (`CSI 4 h` / `CSI 4 l`) to shift existing text as new characters are typed.
 - Supports ANSI newline mode (`CSI 20 h` / `CSI 20 l`) to make LF return to column one.
