@@ -116,7 +116,7 @@ cargo run --release
 
 The first launch uses the first installed monospace font selected by `fontdb`. Until this port ships its own terminfo entry, the PTY reports `TERM=xterm-256color` and `COLORTERM=truecolor`.
 
-Copy `data/config` to `~/.config/underterm/config` to set the startup options. `UNDERTERM_CONFIG` can point at a different file. The file is checked once a second: font family and size, window dimensions, scrollback length, wheel speed, cursor blinking and shape, and terminal colors update in an open window. A shell change applies when a new terminal starts. `font-family` must match an installed monospace family; leave it commented to use the system default.
+Copy `data/config` to `~/.config/underterm/config` to set the startup options. `UNDERTERM_CONFIG` can point at a different file. The file is checked once a second: font family and size, window dimensions, scrollback length, wheel speed, cursor blinking and shape, and terminal colors update in an open window. A shell change applies when a new terminal starts. `font-family` and `font_family` are accepted; the value must match an installed monospace family. Leave it commented to use the system default.
 
 The prompt itself is colored by your shell's `PS1` setting. For Bash, add this to `~/.bashrc`:
 
