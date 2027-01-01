@@ -824,7 +824,14 @@ fn key_bytes(
     }
 
     text.filter(|_| !modifiers.control_key() && !modifiers.super_key())
-        .map(|text| text.as_bytes().to_vec())
+        .map(|text| {
+            let mut bytes = Vec::with_capacity(text.len() + usize::from(modifiers.alt_key()));
+            if modifiers.alt_key() {
+                bytes.push(0x1b);
+            }
+            bytes.extend_from_slice(text.as_bytes());
+            bytes
+        })
 }
 
 fn shell_quote_path(path: &Path) -> Vec<u8> {
