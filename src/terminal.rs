@@ -181,6 +181,7 @@ pub struct Terminal {
     pub title: Option<String>,
     title_stack: Vec<Option<String>>,
     window_resize_request: Option<(usize, usize)>,
+    bell_pending: bool,
 }
 
 impl Terminal {
@@ -241,6 +242,7 @@ impl Terminal {
             title: None,
             title_stack: Vec::new(),
             window_resize_request: None,
+            bell_pending: false,
         }
     }
 
@@ -704,6 +706,10 @@ impl Terminal {
 
     pub fn take_window_resize_request(&mut self) -> Option<(usize, usize)> {
         self.window_resize_request.take()
+    }
+
+    pub fn take_bell(&mut self) -> bool {
+        std::mem::take(&mut self.bell_pending)
     }
 
     pub fn resize(&mut self, rows: usize, columns: usize) {
@@ -1429,6 +1435,7 @@ impl Perform for Terminal {
 
     fn execute(&mut self, byte: u8) {
         match byte {
+            b'\x07' => self.bell_pending = true,
             b'\x08' => self.cursor_column = self.cursor_column.saturating_sub(1),
             b'\t' => {
                 self.tab_forward();

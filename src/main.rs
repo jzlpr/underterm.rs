@@ -19,7 +19,7 @@ use winit::dpi::PhysicalSize;
 use winit::event::{ElementState, Event, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
-use winit::window::{Window, WindowId};
+use winit::window::{UserAttentionType, Window, WindowId};
 
 const SYNCHRONIZED_OUTPUT_TIMEOUT: Duration = Duration::from_millis(120);
 
@@ -595,6 +595,9 @@ fn main() -> Result<()> {
                     while let Some(bytes) = shell.try_read() {
                         terminal.feed(&bytes);
                         changed = true;
+                    }
+                    if terminal.take_bell() {
+                        window.request_user_attention(Some(UserAttentionType::Informational));
                     }
                     if let Some((rows, columns)) = terminal.take_window_resize_request() {
                         let (width, height) = renderer.window_size(columns, rows);
