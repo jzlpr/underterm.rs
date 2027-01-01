@@ -218,6 +218,7 @@ pub struct Terminal {
     g0_charset: CharacterSet,
     g1_charset: CharacterSet,
     active_charset: u8,
+    saved_dec_modes: Vec<(u16, bool)>,
 }
 
 impl Terminal {
@@ -302,6 +303,7 @@ impl Terminal {
             g0_charset: CharacterSet::Ascii,
             g1_charset: CharacterSet::Ascii,
             active_charset: 0,
+            saved_dec_modes: Vec::new(),
         }
     }
 
@@ -1272,6 +1274,7 @@ impl Terminal {
         self.g0_charset = CharacterSet::Ascii;
         self.g1_charset = CharacterSet::Ascii;
         self.active_charset = 0;
+        self.saved_dec_modes.clear();
         self.backarrow_sends_bs = false;
         self.focus_reporting = false;
         self.mouse_tracking_mode = 0;
@@ -1345,6 +1348,46 @@ impl Terminal {
             2004 => Some(self.bracketed_paste),
             2026 => Some(self.synchronized_output),
             _ => None,
+        }
+    }
+
+    fn set_saved_dec_mode(&mut self, mode: u16, enabled: bool) {
+        match mode {
+            1 => self.application_cursor_keys = enabled,
+            5 => self.reverse_video = enabled,
+            6 => {
+                self.origin_mode = enabled;
+                self.cursor_row = if enabled { self.scroll_top } else { 0 };
+                self.cursor_column = if self.left_right_margin_mode {
+                    self.left_margin
+                } else {
+                    0
+                };
+            }
+            7 => self.auto_wrap = enabled,
+            12 => self.cursor_blink_override = Some(enabled),
+            25 => self.cursor_visible = enabled,
+            45 => self.reverse_wrap = enabled,
+            66 => self.application_keypad = enabled,
+            67 => self.backarrow_sends_bs = enabled,
+            69 => {
+                self.left_right_margin_mode = enabled;
+                self.left_margin = 0;
+                self.right_margin = self.columns - 1;
+            }
+            9 => self.mouse_tracking_mode = if enabled { 4 } else { 0 },
+            1000 => self.mouse_tracking_mode = if enabled { 1 } else { 0 },
+            1002 => self.mouse_tracking_mode = if enabled { 2 } else { 0 },
+            1003 => self.mouse_tracking_mode = if enabled { 3 } else { 0 },
+            1004 => self.focus_reporting = enabled,
+            1005 => self.utf8_mouse_mode = enabled,
+            1006 => self.sgr_mouse_mode = enabled,
+            1007 => self.alternate_scroll_mode = enabled,
+            1015 => self.urxvt_mouse_mode = enabled,
+            1016 => self.pixel_mouse_mode = enabled,
+            2004 => self.bracketed_paste = enabled,
+            2026 => self.synchronized_output = enabled,
+            _ => {}
         }
     }
 
@@ -1893,6 +1936,17 @@ impl Perform for Terminal {
                     row.min(self.rows - 1)
                 };
             }
+            'r' if intermediates.contains(&b'?') => {
+                for mode in values.iter().copied().filter(|mode| *mode != 0) {
+                    if let Some((_, enabled)) = self
+                        .saved_dec_modes
+                        .iter()
+                        .find(|(saved_mode, _)| *saved_mode == mode)
+                    {
+                        self.set_saved_dec_mode(mode, *enabled);
+                    }
+                }
+            }
             'r' if !intermediates.contains(&b'$') => {
                 let top = values
                     .first()
@@ -2197,6 +2251,21 @@ impl Perform for Terminal {
             },
             'q' if intermediates.contains(&b'"') => {
                 self.attributes.protected = values.first().copied() == Some(1);
+            }
+            's' if intermediates.contains(&b'?') => {
+                for mode in values.iter().copied().filter(|mode| *mode != 0) {
+                    if let Some(enabled) = self.dec_mode_state(mode) {
+                        if let Some((_, saved_enabled)) = self
+                            .saved_dec_modes
+                            .iter_mut()
+                            .find(|(saved_mode, _)| *saved_mode == mode)
+                        {
+                            *saved_enabled = enabled;
+                        } else {
+                            self.saved_dec_modes.push((mode, enabled));
+                        }
+                    }
+                }
             }
             's' => {
                 if self.left_right_margin_mode && values.len() >= 2 {
@@ -2511,6 +2580,7 @@ impl Perform for Terminal {
                 }
             }
             b'H' => self.tab_stops[self.cursor_column] = true,
+            b'Z' => self.responses.push(b"\x1b[?1;2c".to_vec()),
             b'=' => self.application_keypad = true,
             b'>' => self.application_keypad = false,
             b'c' => self.hard_reset(),

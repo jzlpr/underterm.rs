@@ -11,6 +11,8 @@
 - Added Kitty keyboard reporting for printable key codes and associated text code points.
 - Limited Kitty keyboard negotiation to the enhancement flags implemented by this port.
 - Added ISO 2022 ASCII, UK, and DEC Special Graphics designation and SI/SO switching.
+- Added a primary device-attributes reply to DECID (`ESC Z`).
+- Added save and restore of supported DEC private modes.
 
 - Accepted `font_family` as an alias for the documented `font-family` config setting.
 
