@@ -13,6 +13,7 @@
 - Added xterm modified arrow and navigation key sequences for Shift, Alt, and Ctrl.
 - Added ESC-prefix input for Alt-modified printable characters.
 - Added application-cursor sequences for Home and End keys.
+- Added DEC cursor save/restore mode `CSI ?1048 h` / `CSI ?1048 l`.
 - Added DEC backarrow mode to choose BS or DEL for Backspace.
 - Added a secondary device-attributes response for `CSI > c` queries.
 - Added tertiary device-attributes (`CSI = c`) with a zeroed DECRPTUI report.

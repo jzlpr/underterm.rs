@@ -1709,6 +1709,16 @@ impl Perform for Terminal {
             }
             'c' => self.responses.push(b"\x1b[?1;2c".to_vec()),
             'h' | 'l' if intermediates.contains(&b'?') => {
+                if values.contains(&1048) {
+                    if action == 'h' {
+                        self.saved_cursor = (self.cursor_row, self.cursor_column);
+                        self.saved_attributes = self.attributes;
+                    } else {
+                        self.cursor_row = self.saved_cursor.0.min(self.rows - 1);
+                        self.cursor_column = self.saved_cursor.1.min(self.columns - 1);
+                        self.attributes = self.saved_attributes;
+                    }
+                }
                 if values.contains(&1) {
                     self.application_cursor_keys = action == 'h';
                 }
