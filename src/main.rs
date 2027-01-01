@@ -18,7 +18,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::{ElementState, Event, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 const SYNCHRONIZED_OUTPUT_TIMEOUT: Duration = Duration::from_millis(120);
@@ -474,6 +474,8 @@ fn main() -> Result<()> {
                                     event.text.as_deref(),
                                     modifiers,
                                     terminal.application_cursor_keys(),
+                                    event.physical_key,
+                                    terminal.application_keypad(),
                                 )
                             {
                                 if let Err(error) = shell.write(&bytes) {
@@ -626,7 +628,33 @@ fn key_bytes(
     text: Option<&str>,
     modifiers: ModifiersState,
     application_cursor_keys: bool,
+    physical_key: PhysicalKey,
+    application_keypad: bool,
 ) -> Option<Vec<u8>> {
+    if application_keypad {
+        let keypad_sequence = match physical_key {
+            PhysicalKey::Code(KeyCode::Numpad0) => Some("\x1b[Op"),
+            PhysicalKey::Code(KeyCode::Numpad1) => Some("\x1b[Oq"),
+            PhysicalKey::Code(KeyCode::Numpad2) => Some("\x1b[Or"),
+            PhysicalKey::Code(KeyCode::Numpad3) => Some("\x1b[Os"),
+            PhysicalKey::Code(KeyCode::Numpad4) => Some("\x1b[Ot"),
+            PhysicalKey::Code(KeyCode::Numpad5) => Some("\x1b[Ou"),
+            PhysicalKey::Code(KeyCode::Numpad6) => Some("\x1b[Ov"),
+            PhysicalKey::Code(KeyCode::Numpad7) => Some("\x1b[Ow"),
+            PhysicalKey::Code(KeyCode::Numpad8) => Some("\x1b[Ox"),
+            PhysicalKey::Code(KeyCode::Numpad9) => Some("\x1b[Oy"),
+            PhysicalKey::Code(KeyCode::NumpadDecimal) => Some("\x1b[On"),
+            PhysicalKey::Code(KeyCode::NumpadDivide) => Some("\x1b[Oo"),
+            PhysicalKey::Code(KeyCode::NumpadMultiply) => Some("\x1b[Oj"),
+            PhysicalKey::Code(KeyCode::NumpadSubtract) => Some("\x1b[Om"),
+            PhysicalKey::Code(KeyCode::NumpadAdd) => Some("\x1b[Ok"),
+            PhysicalKey::Code(KeyCode::NumpadEnter) => Some("\x1b[OM"),
+            _ => None,
+        };
+        if let Some(sequence) = keypad_sequence {
+            return Some(sequence.as_bytes().to_vec());
+        }
+    }
     if modifiers.control_key() {
         if let Key::Character(character) = key {
             let mut chars = character.chars();

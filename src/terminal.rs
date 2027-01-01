@@ -129,6 +129,7 @@ pub struct Terminal {
     active_link: Option<usize>,
     search: Option<SearchState>,
     application_cursor_keys: bool,
+    application_keypad: bool,
     focus_reporting: bool,
     mouse_tracking_mode: u8,
     sgr_mouse_mode: bool,
@@ -170,6 +171,7 @@ impl Terminal {
             active_link: None,
             search: None,
             application_cursor_keys: false,
+            application_keypad: false,
             focus_reporting: false,
             mouse_tracking_mode: 0,
             sgr_mouse_mode: false,
@@ -240,6 +242,10 @@ impl Terminal {
 
     pub fn application_cursor_keys(&self) -> bool {
         self.application_cursor_keys
+    }
+
+    pub fn application_keypad(&self) -> bool {
+        self.application_keypad
     }
 
     pub fn focus_reporting(&self) -> bool {
@@ -1287,6 +1293,8 @@ impl Perform for Terminal {
             }
             b'M' => self.cursor_row = self.cursor_row.saturating_sub(1),
             b'H' => self.tab_stops[self.cursor_column] = true,
+            b'=' => self.application_keypad = true,
+            b'>' => self.application_keypad = false,
             _ => {}
         }
     }
