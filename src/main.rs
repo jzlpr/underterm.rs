@@ -745,6 +745,35 @@ fn key_bytes(
         }
     }
 
+    let modifier_parameter = 1
+        + u8::from(modifiers.shift_key())
+        + 2 * u8::from(modifiers.alt_key())
+        + 4 * u8::from(modifiers.control_key());
+    if modifier_parameter > 1 {
+        let suffix = match key {
+            Key::Named(NamedKey::ArrowUp) => Some("A"),
+            Key::Named(NamedKey::ArrowDown) => Some("B"),
+            Key::Named(NamedKey::ArrowRight) => Some("C"),
+            Key::Named(NamedKey::ArrowLeft) => Some("D"),
+            Key::Named(NamedKey::Home) => Some("H"),
+            Key::Named(NamedKey::End) => Some("F"),
+            _ => None,
+        };
+        if let Some(suffix) = suffix {
+            return Some(format!("\x1b[1;{modifier_parameter}{suffix}").into_bytes());
+        }
+        let code = match key {
+            Key::Named(NamedKey::Insert) => Some(2),
+            Key::Named(NamedKey::Delete) => Some(3),
+            Key::Named(NamedKey::PageUp) => Some(5),
+            Key::Named(NamedKey::PageDown) => Some(6),
+            _ => None,
+        };
+        if let Some(code) = code {
+            return Some(format!("\x1b[{code};{modifier_parameter}~").into_bytes());
+        }
+    }
+
     let sequence = match key {
         Key::Named(NamedKey::F1) => Some("\x1bOP"),
         Key::Named(NamedKey::F2) => Some("\x1bOQ"),
