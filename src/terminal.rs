@@ -1219,6 +1219,7 @@ impl Perform for Terminal {
                 self.cursor_row = (self.cursor_row + first).min(bottom);
             }
             'C' => self.cursor_column = (self.cursor_column + first).min(self.columns - 1),
+            'a' => self.cursor_column = (self.cursor_column + first).min(self.columns - 1),
             'D' => self.cursor_column = self.cursor_column.saturating_sub(first),
             'E' => {
                 let bottom = if self.origin_mode {

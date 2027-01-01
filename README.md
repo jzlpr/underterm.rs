@@ -13,6 +13,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Draws text with a selectable installed monospace font using CPU-rendered pixels.
 - Lets you configure the default text, background, and cursor colors; SGR colors from terminal programs and shell prompts are also rendered.
 - Handles common cursor movement, erase, SGR colors (including indexed and true color), title changes, and cursor visibility.
+- Supports CSI horizontal and vertical relative cursor positioning (`CSI Ps a` / `CSI Ps e`).
 - Renders SGR italic, faint, conceal, overline, strikethrough, and double underline, alongside bold, underline, and inverse text.
 - Supports CSI insert, delete, erase, and scroll operations for characters and screen rows.
 - Supports CSI REP (`CSI n b`) to repeat the previous printed character.
