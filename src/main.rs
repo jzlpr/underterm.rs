@@ -841,6 +841,36 @@ fn key_bytes(
     kitty_keyboard_flags: u8,
 ) -> Option<Vec<u8>> {
     if kitty_keyboard_flags & 1 != 0 {
+        let keypad_code = match physical_key {
+            PhysicalKey::Code(KeyCode::Numpad0) => Some(57_399),
+            PhysicalKey::Code(KeyCode::Numpad1) => Some(57_400),
+            PhysicalKey::Code(KeyCode::Numpad2) => Some(57_401),
+            PhysicalKey::Code(KeyCode::Numpad3) => Some(57_402),
+            PhysicalKey::Code(KeyCode::Numpad4) => Some(57_403),
+            PhysicalKey::Code(KeyCode::Numpad5) => Some(57_404),
+            PhysicalKey::Code(KeyCode::Numpad6) => Some(57_405),
+            PhysicalKey::Code(KeyCode::Numpad7) => Some(57_406),
+            PhysicalKey::Code(KeyCode::Numpad8) => Some(57_407),
+            PhysicalKey::Code(KeyCode::Numpad9) => Some(57_408),
+            PhysicalKey::Code(KeyCode::NumpadDecimal) => Some(57_409),
+            PhysicalKey::Code(KeyCode::NumpadDivide) => Some(57_410),
+            PhysicalKey::Code(KeyCode::NumpadMultiply) => Some(57_411),
+            PhysicalKey::Code(KeyCode::NumpadSubtract) => Some(57_412),
+            PhysicalKey::Code(KeyCode::NumpadAdd) => Some(57_413),
+            PhysicalKey::Code(KeyCode::NumpadEnter) => Some(57_414),
+            PhysicalKey::Code(KeyCode::NumpadEqual) => Some(57_415),
+            _ => None,
+        };
+        if let Some(code) = keypad_code {
+            let modifier = 1
+                + u8::from(modifiers.shift_key())
+                + 2 * u8::from(modifiers.alt_key())
+                + 4 * u8::from(modifiers.control_key())
+                + 8 * u8::from(modifiers.super_key());
+            return Some(format!("\x1b[{code};{modifier}u").into_bytes());
+        }
+    }
+    if kitty_keyboard_flags & 1 != 0 {
         if matches!(key, Key::Named(NamedKey::Escape)) {
             return Some(b"\x1b[27u".to_vec());
         }
