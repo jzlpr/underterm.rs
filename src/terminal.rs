@@ -159,6 +159,8 @@ pub struct Terminal {
     cursor_blink_phase: bool,
     text_blink_phase: bool,
     cursor_shape: CursorShape,
+    default_cursor_shape: CursorShape,
+    cursor_blink_override: Option<bool>,
     pub cursor_visible: bool,
     pub title: Option<String>,
     title_stack: Vec<Option<String>>,
@@ -216,6 +218,8 @@ impl Terminal {
             cursor_blink_phase: true,
             text_blink_phase: true,
             cursor_shape: CursorShape::default(),
+            default_cursor_shape: CursorShape::default(),
+            cursor_blink_override: None,
             cursor_visible: true,
             title: None,
             title_stack: Vec::new(),
@@ -282,6 +286,11 @@ impl Terminal {
 
     pub fn set_cursor_shape(&mut self, shape: CursorShape) {
         self.cursor_shape = shape;
+        self.default_cursor_shape = shape;
+    }
+
+    pub fn cursor_blink_override(&self) -> Option<bool> {
+        self.cursor_blink_override
     }
 
     pub fn set_cursor_blink_phase(&mut self, visible: bool) {
@@ -1069,7 +1078,8 @@ impl Terminal {
         self.cursor_visible = true;
         self.cursor_blink_phase = true;
         self.text_blink_phase = true;
-        self.cursor_shape = CursorShape::default();
+        self.cursor_shape = self.default_cursor_shape;
+        self.cursor_blink_override = None;
         self.application_cursor_keys = false;
         self.application_keypad = false;
         self.backarrow_sends_bs = false;
@@ -1518,13 +1528,37 @@ impl Perform for Terminal {
                 3 => self.tab_stops.fill(false),
                 _ => {}
             },
-            'q' if intermediates.contains(&b' ') => {
-                self.cursor_shape = match values.first().copied().unwrap_or(0) {
-                    1 | 2 => CursorShape::Block,
-                    5 | 6 => CursorShape::Bar,
-                    _ => CursorShape::Underline,
-                };
-            }
+            'q' if intermediates.contains(&b' ') => match values.first().copied().unwrap_or(0) {
+                0 | 1 => {
+                    self.cursor_shape = CursorShape::Block;
+                    self.cursor_blink_override = Some(true);
+                }
+                2 => {
+                    self.cursor_shape = CursorShape::Block;
+                    self.cursor_blink_override = Some(false);
+                }
+                3 => {
+                    self.cursor_shape = CursorShape::Underline;
+                    self.cursor_blink_override = Some(true);
+                }
+                4 => {
+                    self.cursor_shape = CursorShape::Underline;
+                    self.cursor_blink_override = Some(false);
+                }
+                5 => {
+                    self.cursor_shape = CursorShape::Bar;
+                    self.cursor_blink_override = Some(true);
+                }
+                6 => {
+                    self.cursor_shape = CursorShape::Bar;
+                    self.cursor_blink_override = Some(false);
+                }
+                7 => {
+                    self.cursor_shape = self.default_cursor_shape;
+                    self.cursor_blink_override = None;
+                }
+                _ => {}
+            },
             's' => {
                 self.saved_cursor = (self.cursor_row, self.cursor_column);
                 self.saved_attributes = self.attributes;

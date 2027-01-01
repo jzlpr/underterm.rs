@@ -92,6 +92,7 @@ fn main() -> Result<()> {
     );
     let (window_width, window_height) = renderer.window_size(settings.columns, settings.rows);
     let mut terminal = Terminal::new(settings.rows, settings.columns, settings.scrollback);
+    terminal.set_cursor_shape(settings.cursor_shape);
     terminal.set_pixel_size(window_width, window_height);
     terminal.set_cell_size(renderer.cell_size().0, renderer.cell_size().1);
     let mut shell = ShellPty::spawn(settings.rows, settings.columns, settings.shell.as_deref())
@@ -557,10 +558,13 @@ fn main() -> Result<()> {
                             terminal.set_scrollback_limit(settings.scrollback);
                             terminal.set_cursor_shape(settings.cursor_shape);
                             terminal.set_cursor_blink_phase(true);
-                            next_cursor_blink = settings.cursor_blink.then(|| {
-                                Instant::now()
-                                    + Duration::from_millis(settings.cursor_blink_interval_ms)
-                            });
+                            next_cursor_blink = terminal
+                                .cursor_blink_override()
+                                .unwrap_or(settings.cursor_blink)
+                                .then(|| {
+                                    Instant::now()
+                                        + Duration::from_millis(settings.cursor_blink_interval_ms)
+                                });
                             if font_family_changed
                                 && let Err(error) =
                                     renderer.set_font_family(settings.font_family.as_deref())
@@ -614,7 +618,10 @@ fn main() -> Result<()> {
                     } else {
                         sync_output_deadline = None;
                     }
-                    if !settings.cursor_blink {
+                    let cursor_blink_enabled = terminal
+                        .cursor_blink_override()
+                        .unwrap_or(settings.cursor_blink);
+                    if !cursor_blink_enabled {
                         terminal.set_cursor_blink_phase(true);
                         next_cursor_blink = None;
                     } else if terminal.synchronized_output() {
@@ -628,6 +635,9 @@ fn main() -> Result<()> {
                         next_cursor_blink =
                             Some(now + Duration::from_millis(settings.cursor_blink_interval_ms));
                         window.request_redraw();
+                    } else if next_cursor_blink.is_none() {
+                        next_cursor_blink =
+                            Some(now + Duration::from_millis(settings.cursor_blink_interval_ms));
                     }
                     if !terminal.has_blinking_text() {
                         terminal.set_text_blink_phase(true);
