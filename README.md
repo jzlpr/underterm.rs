@@ -31,6 +31,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Records OSC 133 prompt marks and jumps to older or newer prompts with `Ctrl+Shift+Up` and `Ctrl+Shift+Down`.
 - Underlines OSC 8 links and opens HTTP, HTTPS, and mail links with `Ctrl`+click.
 - Sends application-mode arrow sequences when a full-screen program enables DEC cursor-key mode.
+- Sends DEC application keypad sequences when a program enables application keypad mode (`ESC =`); `ESC >` restores normal keypad input.
 - Reports mouse clicks, drags, motion, and wheel events to programs that enable DEC mouse tracking; otherwise the wheel navigates scrollback and left-drag selects text.
 - Reports window focus changes as `CSI I` and `CSI O` when a terminal application enables DEC focus reporting (`CSI ?1004 h`).
 - Honors bracketed-paste mode when the running program enables it.
