@@ -83,7 +83,13 @@ where
 fn main() -> Result<()> {
     let mut settings = Settings::load();
     let event_loop = EventLoop::new().context("create event loop")?;
-    let mut renderer = Renderer::new(settings.font_size).context("load a monospace font")?;
+    let mut renderer = Renderer::new(settings.font_size, settings.font_family.as_deref())
+        .context("load a monospace font")?;
+    renderer.set_colors(
+        settings.foreground,
+        settings.background,
+        settings.cursor_color,
+    );
     let (window_width, window_height) = renderer.window_size(settings.columns, settings.rows);
     let mut terminal = Terminal::new(settings.rows, settings.columns, settings.scrollback);
     let mut shell = ShellPty::spawn(settings.rows, settings.columns, settings.shell.as_deref())
@@ -532,9 +538,14 @@ fn main() -> Result<()> {
                         if current_snapshot != config_snapshot {
                             config_snapshot = current_snapshot;
                             let updated = Settings::load();
-                            let font_changed = updated.font_size != settings.font_size;
+                            let font_size_changed = updated.font_size != settings.font_size;
+                            let font_family_changed = updated.font_family != settings.font_family;
+                            let font_changed = font_size_changed || font_family_changed;
                             let size_changed = updated.columns != settings.columns
                                 || updated.rows != settings.rows;
+                            let colors_changed = updated.foreground != settings.foreground
+                                || updated.background != settings.background
+                                || updated.cursor_color != settings.cursor_color;
                             settings = updated;
                             wheel_lines = settings.wheel_lines;
                             terminal.set_scrollback_limit(settings.scrollback);
@@ -544,8 +555,21 @@ fn main() -> Result<()> {
                                 Instant::now()
                                     + Duration::from_millis(settings.cursor_blink_interval_ms)
                             });
-                            if font_changed {
+                            if font_family_changed
+                                && let Err(error) =
+                                    renderer.set_font_family(settings.font_family.as_deref())
+                            {
+                                eprintln!("underterm.rs: could not change font family: {error}");
+                            }
+                            if font_size_changed {
                                 renderer.set_font_size(settings.font_size);
+                            }
+                            if colors_changed {
+                                renderer.set_colors(
+                                    settings.foreground,
+                                    settings.background,
+                                    settings.cursor_color,
+                                );
                             }
                             if font_changed || size_changed {
                                 let (width, height) =

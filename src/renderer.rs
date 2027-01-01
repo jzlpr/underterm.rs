@@ -5,6 +5,8 @@ use fontdue::{Font, FontSettings, Metrics};
 use std::collections::HashMap;
 
 const PADDING: usize = 12;
+const DEFAULT_FG: u32 = 0xeeeeee;
+const DEFAULT_BG: u32 = 0x111318;
 
 pub struct Renderer {
     font: Font,
@@ -13,44 +15,14 @@ pub struct Renderer {
     cell_height: usize,
     baseline: usize,
     font_size: f32,
+    foreground: u32,
+    background: u32,
+    cursor_color: u32,
 }
 
 impl Renderer {
-    pub fn new(font_size: f32) -> Result<Self> {
-        let mut database = Database::new();
-        database.load_system_fonts();
-        let id = database
-            .query(&Query {
-                families: &[Family::Monospace],
-                weight: Weight::NORMAL,
-                stretch: Stretch::Normal,
-                style: Style::Normal,
-            })
-            .or_else(|| {
-                database
-                    .faces()
-                    .find(|face| {
-                        face.monospaced
-                            && face.style == Style::Normal
-                            && face.weight == Weight::NORMAL
-                    })
-                    .or_else(|| database.faces().find(|face| face.monospaced))
-                    .map(|face| face.id)
-            })
-            .ok_or_else(|| anyhow!("no monospace face was found in the scanned system fonts"))?;
-        let font = database
-            .with_face_data(id, |bytes, face_index| {
-                Font::from_bytes(
-                    bytes,
-                    FontSettings {
-                        collection_index: face_index,
-                        ..FontSettings::default()
-                    },
-                )
-                .ok()
-            })
-            .flatten()
-            .ok_or_else(|| anyhow!("could not load the selected monospace font"))?;
+    pub fn new(font_size: f32, font_family: Option<&str>) -> Result<Self> {
+        let font = load_font(font_family)?;
         let metrics = font.metrics('M', font_size);
         let line = font
             .horizontal_line_metrics(font_size)
@@ -62,7 +34,23 @@ impl Renderer {
             cell_height: line.new_line_size.ceil().max(1.0) as usize,
             baseline: line.ascent.ceil().max(1.0) as usize,
             font_size,
+            foreground: DEFAULT_FG,
+            background: DEFAULT_BG,
+            cursor_color: 0xe5c07b,
         })
+    }
+
+    pub fn set_font_family(&mut self, font_family: Option<&str>) -> Result<()> {
+        self.font = load_font(font_family)?;
+        self.glyphs.clear();
+        self.set_font_size(self.font_size);
+        Ok(())
+    }
+
+    pub fn set_colors(&mut self, foreground: u32, background: u32, cursor_color: u32) {
+        self.foreground = foreground;
+        self.background = background;
+        self.cursor_color = cursor_color;
     }
 
     pub fn window_size(&self, columns: usize, rows: usize) -> (u32, u32) {
@@ -138,17 +126,27 @@ impl Renderer {
 
     pub fn draw(&mut self, pixels: &mut [u32], width: usize, height: usize, terminal: &Terminal) {
         pixels.fill(if terminal.reverse_video() {
-            0x00ee_eeee
+            self.foreground
         } else {
-            0x0011_1318
+            self.background
         });
         for row in 0..terminal.rows() {
             for column in 0..terminal.columns() {
                 let cell = terminal.cell(row, column);
-                let (mut foreground, mut background) = if cell.inverse {
-                    (cell.background, cell.foreground)
+                let cell_foreground = if cell.foreground == DEFAULT_FG {
+                    self.foreground
                 } else {
-                    (cell.foreground, cell.background)
+                    cell.foreground
+                };
+                let cell_background = if cell.background == DEFAULT_BG {
+                    self.background
+                } else {
+                    cell.background
+                };
+                let (mut foreground, mut background) = if cell.inverse {
+                    (cell_background, cell_foreground)
+                } else {
+                    (cell_foreground, cell_background)
                 };
                 if terminal.reverse_video() {
                     std::mem::swap(&mut foreground, &mut background);
@@ -280,7 +278,7 @@ impl Renderer {
             let (row, column) = terminal.cursor();
             let left = PADDING + column * self.cell_width;
             let top = PADDING + row * self.cell_height;
-            let cursor_color = 0x00e5_c07b;
+            let cursor_color = self.cursor_color;
             match terminal.cursor_shape() {
                 CursorShape::Block => {
                     fill_rect(
@@ -295,11 +293,25 @@ impl Renderer {
                     );
                     let cell = terminal.cell(row, column);
                     if cell.character != ' ' && !cell.concealed {
-                        let glyph_color = if cell.inverse {
+                        let cell_foreground = if cell.foreground == DEFAULT_FG {
+                            self.foreground
+                        } else {
                             cell.foreground
+                        };
+                        let cell_background = if cell.background == DEFAULT_BG {
+                            self.background
                         } else {
                             cell.background
                         };
+                        let (mut glyph_foreground, mut glyph_background) = if cell.inverse {
+                            (cell_background, cell_foreground)
+                        } else {
+                            (cell_foreground, cell_background)
+                        };
+                        if terminal.reverse_video() {
+                            std::mem::swap(&mut glyph_foreground, &mut glyph_background);
+                        }
+                        let glyph_color = glyph_background;
                         self.draw_glyph(
                             pixels,
                             width,
@@ -416,6 +428,57 @@ impl Renderer {
             }
         }
     }
+}
+
+fn load_font(font_family: Option<&str>) -> Result<Font> {
+    let mut database = Database::new();
+    database.load_system_fonts();
+    let id = if let Some(font_family) = font_family {
+        database
+            .faces()
+            .find(|face| {
+                face.monospaced
+                    && face
+                        .families
+                        .iter()
+                        .any(|(name, _)| name.eq_ignore_ascii_case(font_family))
+            })
+            .map(|face| face.id)
+            .ok_or_else(|| anyhow!("monospace font family `{font_family}` was not found"))?
+    } else {
+        database
+            .query(&Query {
+                families: &[Family::Monospace],
+                weight: Weight::NORMAL,
+                stretch: Stretch::Normal,
+                style: Style::Normal,
+            })
+            .or_else(|| {
+                database
+                    .faces()
+                    .find(|face| {
+                        face.monospaced
+                            && face.style == Style::Normal
+                            && face.weight == Weight::NORMAL
+                    })
+                    .or_else(|| database.faces().find(|face| face.monospaced))
+                    .map(|face| face.id)
+            })
+            .ok_or_else(|| anyhow!("no monospace face was found in the scanned system fonts"))?
+    };
+    database
+        .with_face_data(id, |bytes, face_index| {
+            Font::from_bytes(
+                bytes,
+                FontSettings {
+                    collection_index: face_index,
+                    ..FontSettings::default()
+                },
+            )
+            .ok()
+        })
+        .flatten()
+        .ok_or_else(|| anyhow!("could not load the selected monospace font"))
 }
 
 fn fill_rect(
