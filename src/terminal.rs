@@ -25,6 +25,7 @@ pub struct Cell {
     pub protected: bool,
     pub italic: bool,
     pub underline: bool,
+    pub underline_style: u8,
     pub underline_color: Option<u32>,
     pub double_underline: bool,
     pub overline: bool,
@@ -74,6 +75,7 @@ impl Default for Cell {
             protected: false,
             italic: false,
             underline: false,
+            underline_style: 0,
             underline_color: None,
             double_underline: false,
             overline: false,
@@ -97,6 +99,7 @@ struct Attributes {
     protected: bool,
     italic: bool,
     underline: bool,
+    underline_style: u8,
     underline_color: Option<u32>,
     double_underline: bool,
     overline: bool,
@@ -118,6 +121,7 @@ impl Default for Attributes {
             protected: false,
             italic: false,
             underline: false,
+            underline_style: 0,
             underline_color: None,
             double_underline: false,
             overline: false,
@@ -1006,6 +1010,7 @@ impl Terminal {
             protected: self.attributes.protected,
             italic: self.attributes.italic,
             underline: self.attributes.underline,
+            underline_style: self.attributes.underline_style,
             underline_color: self.attributes.underline_color,
             double_underline: self.attributes.double_underline,
             overline: self.attributes.overline,
@@ -1129,6 +1134,7 @@ impl Terminal {
             protected: self.attributes.protected,
             italic: self.attributes.italic,
             underline: self.attributes.underline,
+            underline_style: self.attributes.underline_style,
             underline_color: self.attributes.underline_color,
             double_underline: self.attributes.double_underline,
             overline: self.attributes.overline,
@@ -1464,10 +1470,12 @@ impl Terminal {
         if attributes.italic {
             codes.push("3".to_owned());
         }
-        if attributes.underline {
+        if (1..=5).contains(&attributes.underline_style) {
+            codes.push(format!("4:{}", attributes.underline_style));
+        } else if attributes.underline {
             codes.push("4".to_owned());
         }
-        if attributes.double_underline {
+        if attributes.double_underline && attributes.underline_style == 0 {
             codes.push("21".to_owned());
         }
         if attributes.blink {
@@ -1544,6 +1552,8 @@ impl Terminal {
                     }
                     _ => {}
                 }
+            } else if code == 4 && group.len() > 1 {
+                normalized.push(0xff00 + group[1].min(5));
             } else {
                 normalized.push(code);
             }
@@ -1568,11 +1578,18 @@ impl Terminal {
                 9 => self.attributes.strikethrough = true,
                 4 => {
                     self.attributes.underline = true;
+                    self.attributes.underline_style = 1;
                     self.attributes.double_underline = false;
                 }
                 21 => {
                     self.attributes.underline = false;
+                    self.attributes.underline_style = 2;
                     self.attributes.double_underline = true;
+                }
+                0xff00..=0xff05 => {
+                    self.attributes.underline_style = (params[index] - 0xff00) as u8;
+                    self.attributes.underline = self.attributes.underline_style != 0;
+                    self.attributes.double_underline = self.attributes.underline_style == 2;
                 }
                 53 => self.attributes.overline = true,
                 51 => self.attributes.framed = true,
@@ -1586,6 +1603,7 @@ impl Terminal {
                 23 => self.attributes.italic = false,
                 24 => {
                     self.attributes.underline = false;
+                    self.attributes.underline_style = 0;
                     self.attributes.double_underline = false;
                 }
                 59 => self.attributes.underline_color = None,

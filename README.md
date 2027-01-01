@@ -78,6 +78,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Answers DECRQSS queries for vertical (`r`) and horizontal (`s`) cursor margins.
 - Answers DECRQSS queries for cursor style (`SP q`) and DECSCA protection (`"q`).
 - Supports colon-form indexed and RGB SGR colors (`38:5:n`, `48:2::r:g:b`, and `58:...`).
+- Supports SGR colon underline styles: single, double, curly, dotted, and dashed (`4:0`–`4:5`).
 - Supports pixel-size window requests with `CSI 4;height;width t`.
 - Answers `CSI 11 t` with normal window state and `CSI 19 t` with screen rows and columns.
 - Supports DECCOLM 80/132-column switching (`CSI ?40 h`, then `CSI ?3 h/l`) and reports both mode states through DECRQM.
