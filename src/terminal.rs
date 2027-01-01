@@ -202,6 +202,7 @@ pub struct Terminal {
     dcs_payload: Vec<u8>,
     sgr_stack: Vec<Attributes>,
     window_position_report_pending: bool,
+    clipboard_set_requests: Vec<Vec<u8>>,
 }
 
 impl Terminal {
@@ -279,6 +280,7 @@ impl Terminal {
             dcs_payload: Vec::new(),
             sgr_stack: Vec::new(),
             window_position_report_pending: false,
+            clipboard_set_requests: Vec::new(),
         }
     }
 
@@ -770,6 +772,10 @@ impl Terminal {
 
     pub fn take_window_position_report_request(&mut self) -> bool {
         std::mem::take(&mut self.window_position_report_pending)
+    }
+
+    pub fn drain_clipboard_set_requests(&mut self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut self.clipboard_set_requests)
     }
 
     pub fn take_bell(&mut self) -> bool {
@@ -2439,6 +2445,15 @@ impl Perform for Terminal {
     }
 
     fn osc_dispatch(&mut self, params: &[&[u8]], _bell_terminated: bool) {
+        if params.first().is_some_and(|command| *command == b"52") {
+            if params
+                .get(2)
+                .is_some_and(|payload| !payload.is_empty() && *payload != b"?")
+            {
+                self.clipboard_set_requests.push(params[2].to_vec());
+            }
+            return;
+        }
         if params.first().is_some_and(|command| *command == b"9") {
             self.bell_pending = true;
             return;

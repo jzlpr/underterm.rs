@@ -41,6 +41,7 @@
 - Added DECRARA rectangular attribute reversal.
 - Added XTPUSHSGR and XTPOPSGR full-style stack operations.
 - Added `CSI 13 t` window-position reports.
+- Added OSC 52 base64 clipboard writes from terminal applications.
 - Added pixel-size window requests with `CSI 4;height;width t`.
 - Added window-state (`CSI 11 t`) and screen-size (`CSI 19 t`) reports.
 - Added DECCOLM 80/132-column switching gated by DEC mode `?40`.
