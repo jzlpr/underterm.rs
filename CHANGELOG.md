@@ -9,6 +9,7 @@
 - Added distinct Kitty keyboard codes for numeric keypad keys.
 - Added Kitty keyboard repeat and release event reporting for disambiguated keys.
 - Added Kitty keyboard reporting for printable key codes and associated text code points.
+- Limited Kitty keyboard negotiation to the enhancement flags implemented by this port.
 
 - Accepted `font_family` as an alias for the documented `font-family` config setting.
 

@@ -4,6 +4,7 @@ use vte::{Params, Parser, Perform};
 
 const DEFAULT_FG: u32 = 0xeeeeee;
 const DEFAULT_BG: u32 = 0x111318;
+const KITTY_KEYBOARD_SUPPORTED_FLAGS: u16 = 0b11011;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CursorShape {
@@ -1755,7 +1756,8 @@ impl Perform for Terminal {
                     self.kitty_keyboard_stack.remove(0);
                 }
                 self.kitty_keyboard_stack.push(self.kitty_keyboard_flags);
-                self.kitty_keyboard_flags = values.first().copied().unwrap_or(0).min(31) as u8;
+                self.kitty_keyboard_flags =
+                    (values.first().copied().unwrap_or(0) & KITTY_KEYBOARD_SUPPORTED_FLAGS) as u8;
             }
             'u' if intermediates.contains(&b'<') => {
                 for _ in 0..first.min(16) {
@@ -1767,7 +1769,8 @@ impl Perform for Terminal {
                 }
             }
             'u' if intermediates.contains(&b'=') => {
-                let flags = values.first().copied().unwrap_or(0).min(31) as u8;
+                let flags =
+                    (values.first().copied().unwrap_or(0) & KITTY_KEYBOARD_SUPPORTED_FLAGS) as u8;
                 let mode = values.get(1).copied().unwrap_or(1);
                 match mode {
                     1 => self.kitty_keyboard_flags = flags,
