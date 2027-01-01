@@ -194,22 +194,78 @@ impl Renderer {
                         cell.italic,
                     );
                 }
-                if text_visible
-                    && !cell.concealed
-                    && (cell.underline || cell.double_underline || cell.link_id.is_some())
-                {
+                let underline_style = if cell.underline_style > 0 {
+                    cell.underline_style
+                } else if cell.double_underline {
+                    2
+                } else if cell.underline || cell.link_id.is_some() {
+                    1
+                } else {
+                    0
+                };
+                if text_visible && !cell.concealed && underline_style > 0 {
                     let underline_color = cell.underline_color.unwrap_or(foreground);
-                    fill_rect(
-                        pixels,
-                        width,
-                        height,
-                        left,
-                        top + self.cell_height.saturating_sub(2),
-                        self.cell_width,
-                        1,
-                        underline_color,
-                    );
-                    if cell.double_underline {
+                    let underline_y = top + self.cell_height.saturating_sub(2);
+                    match underline_style {
+                        3 => {
+                            for x in 0..self.cell_width {
+                                let y = if (x / 2) % 2 == 0 {
+                                    underline_y
+                                } else {
+                                    underline_y.saturating_sub(1)
+                                };
+                                fill_rect(
+                                    pixels,
+                                    width,
+                                    height,
+                                    left + x,
+                                    y,
+                                    1,
+                                    1,
+                                    underline_color,
+                                );
+                            }
+                        }
+                        4 => {
+                            for x in (0..self.cell_width).step_by(2) {
+                                fill_rect(
+                                    pixels,
+                                    width,
+                                    height,
+                                    left + x,
+                                    underline_y,
+                                    1,
+                                    1,
+                                    underline_color,
+                                );
+                            }
+                        }
+                        5 => {
+                            for x in (0..self.cell_width).step_by(4) {
+                                fill_rect(
+                                    pixels,
+                                    width,
+                                    height,
+                                    left + x,
+                                    underline_y,
+                                    2.min(self.cell_width - x),
+                                    1,
+                                    underline_color,
+                                );
+                            }
+                        }
+                        _ => fill_rect(
+                            pixels,
+                            width,
+                            height,
+                            left,
+                            underline_y,
+                            self.cell_width,
+                            1,
+                            underline_color,
+                        ),
+                    }
+                    if underline_style == 2 {
                         fill_rect(
                             pixels,
                             width,
