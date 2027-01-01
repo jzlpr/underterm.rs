@@ -36,6 +36,7 @@
 - Added DECFRA rectangular area fill.
 - Added DECERA rectangular area erase.
 - Added DECSERA selective rectangular erase for unprotected cells.
+- Added DECCRA copying of rectangular screen regions.
 - Added pixel-size window requests with `CSI 4;height;width t`.
 - Added window-state (`CSI 11 t`) and screen-size (`CSI 19 t`) reports.
 - Added DECCOLM 80/132-column switching gated by DEC mode `?40`.
