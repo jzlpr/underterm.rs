@@ -69,6 +69,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Sends Shift+Tab as the standard back-tab sequence (`CSI Z`).
 - Sends xterm Ctrl-function sequences for F25 through F35.
 - Supports DEC application keypad mode (`CSI ?66 h` / `CSI ?66 l`) and reports it through DECRQM.
+- Reports ANSI insert mode (`CSI 4 $ p`) and newline mode (`CSI 20 $ p`) through DECRQM.
 - Supports DECCOLM 80/132-column switching (`CSI ?40 h`, then `CSI ?3 h/l`) and reports both mode states through DECRQM.
 - Supports X10 mouse mode (`CSI ?9 h` / `CSI ?9 l`), reporting button presses without motion or release reports.
 - Supports xterm alternate-scroll mode (`CSI ?1007 h` / `CSI ?1007 l`) to send arrow keys for wheel input in the alternate screen.
