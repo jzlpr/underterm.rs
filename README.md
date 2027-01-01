@@ -35,6 +35,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Honors bracketed-paste mode when the running program enables it.
 - Reads startup settings for font size, window size, scrollback length, wheel speed, and shell.
 - Sends printable input, control keys, arrows, navigation keys, and terminal query replies.
+- Supports default eight-column tab stops, custom stops (`ESC H`), and clearing stops (`CSI g`, `CSI 3g`).
 - Answers device status and cursor-position reports (`CSI 5n`, `CSI 6n`, and DEC-private `CSI ?6n`).
 
 ## Build and run

@@ -112,6 +112,7 @@ pub struct Terminal {
     cursor_row: usize,
     cursor_column: usize,
     saved_cursor: (usize, usize),
+    tab_stops: Vec<bool>,
     attributes: Attributes,
     responses: Vec<Vec<u8>>,
     selection: Option<Selection>,
@@ -149,6 +150,9 @@ impl Terminal {
             cursor_row: 0,
             cursor_column: 0,
             saved_cursor: (0, 0),
+            tab_stops: (0..columns)
+                .map(|column| column > 0 && column % 8 == 0)
+                .collect(),
             attributes: Attributes::default(),
             responses: Vec::new(),
             selection: None,
@@ -590,6 +594,7 @@ impl Terminal {
         self.selection = None;
         let rows = rows.max(1);
         let columns = columns.max(1);
+        self.resize_tab_stops(columns);
         if columns != self.columns && self.saved_main_screen.is_none() {
             self.reflow(columns, rows);
             return;
@@ -640,6 +645,14 @@ impl Terminal {
         self.columns = columns;
         self.cursor_row = self.cursor_row.min(rows - 1);
         self.cursor_column = self.cursor_column.min(columns - 1);
+    }
+
+    fn resize_tab_stops(&mut self, columns: usize) {
+        let previous_len = self.tab_stops.len();
+        self.tab_stops.resize(columns, false);
+        for column in previous_len..columns {
+            self.tab_stops[column] = column > 0 && column % 8 == 0;
+        }
     }
 
     fn reflow(&mut self, columns: usize, rows: usize) {
@@ -1079,8 +1092,13 @@ impl Perform for Terminal {
         match byte {
             b'\x08' => self.cursor_column = self.cursor_column.saturating_sub(1),
             b'\t' => {
-                let next_stop = ((self.cursor_column / 8) + 1) * 8;
-                self.cursor_column = next_stop.min(self.columns - 1);
+                self.cursor_column = self
+                    .tab_stops
+                    .get(self.cursor_column + 1..)
+                    .unwrap_or(&[])
+                    .iter()
+                    .position(|stop| *stop)
+                    .map_or(self.columns - 1, |offset| self.cursor_column + offset + 1);
             }
             b'\n' | b'\x0b' | b'\x0c' => self.line_feed(),
             b'\r' => self.cursor_column = 0,
@@ -1164,6 +1182,11 @@ impl Perform for Terminal {
             'S' => self.scroll_screen_up(first),
             'T' => self.scroll_screen_down(first),
             'm' => self.handle_sgr(&values),
+            'g' => match values.first().copied().unwrap_or(0) {
+                0 => self.tab_stops[self.cursor_column] = false,
+                3 => self.tab_stops.fill(false),
+                _ => {}
+            },
             'q' if intermediates.contains(&b' ') => {
                 self.cursor_shape = match values.first().copied().unwrap_or(0) {
                     1 | 2 => CursorShape::Block,
@@ -1238,6 +1261,7 @@ impl Perform for Terminal {
                 self.cursor_column = 0;
             }
             b'M' => self.cursor_row = self.cursor_row.saturating_sub(1),
+            b'H' => self.tab_stops[self.cursor_column] = true,
             _ => {}
         }
     }
