@@ -1651,6 +1651,11 @@ impl Perform for Terminal {
                     self.responses.push(b"\x1b[>0;0;0c".to_vec());
                 }
             }
+            'c' if intermediates.contains(&b'=') => {
+                if values.first().copied().unwrap_or(0) == 0 {
+                    self.responses.push(b"\x1bP!|00000000\x1b\\".to_vec());
+                }
+            }
             'c' => self.responses.push(b"\x1b[?1;2c".to_vec()),
             'h' | 'l' if intermediates.contains(&b'?') => {
                 if values.contains(&1) {
