@@ -1213,6 +1213,7 @@ impl Terminal {
             9 => Some(self.mouse_tracking_mode == 4),
             25 => Some(self.cursor_visible),
             67 => Some(self.backarrow_sends_bs),
+            66 => Some(self.application_keypad),
             47 | 1047 | 1049 => Some(self.saved_main_screen.is_some()),
             1000 => Some(self.mouse_tracking_mode == 1),
             1002 => Some(self.mouse_tracking_mode == 2),
@@ -1784,6 +1785,9 @@ impl Perform for Terminal {
                 }
                 if values.contains(&67) {
                     self.backarrow_sends_bs = action == 'h';
+                }
+                if values.contains(&66) {
+                    self.application_keypad = action == 'h';
                 }
                 if values.contains(&1004) {
                     self.focus_reporting = action == 'h';
