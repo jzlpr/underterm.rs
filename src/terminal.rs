@@ -171,6 +171,7 @@ pub struct Terminal {
     synchronized_output: bool,
     reverse_video: bool,
     auto_wrap: bool,
+    reverse_wrap: bool,
     insert_mode: bool,
     newline_mode: bool,
     cursor_blink_phase: bool,
@@ -235,6 +236,7 @@ impl Terminal {
             synchronized_output: false,
             reverse_video: false,
             auto_wrap: true,
+            reverse_wrap: false,
             insert_mode: false,
             newline_mode: false,
             cursor_blink_phase: true,
@@ -1149,6 +1151,7 @@ impl Terminal {
         self.synchronized_output = false;
         self.reverse_video = false;
         self.auto_wrap = true;
+        self.reverse_wrap = false;
         self.insert_mode = false;
         self.newline_mode = false;
         self.origin_mode = false;
@@ -1183,6 +1186,7 @@ impl Terminal {
             6 => Some(self.origin_mode),
             7 => Some(self.auto_wrap),
             12 => Some(self.cursor_blink_override.unwrap_or(false)),
+            45 => Some(self.reverse_wrap),
             3 => Some(self.column_mode_132),
             40 => Some(self.allow_132_columns),
             9 => Some(self.mouse_tracking_mode == 4),
@@ -1458,7 +1462,17 @@ impl Perform for Terminal {
     fn execute(&mut self, byte: u8) {
         match byte {
             b'\x07' => self.bell_pending = true,
-            b'\x08' => self.cursor_column = self.cursor_column.saturating_sub(1),
+            b'\x08' => {
+                if self.cursor_column > 0 {
+                    self.cursor_column -= 1;
+                } else if self.reverse_wrap
+                    && self.cursor_row > self.scroll_top
+                    && self.line_wrapped[self.cursor_row - 1]
+                {
+                    self.cursor_row -= 1;
+                    self.cursor_column = self.columns - 1;
+                }
+            }
             b'\t' => {
                 self.tab_forward();
             }
@@ -1773,6 +1787,9 @@ impl Perform for Terminal {
                 }
                 if values.contains(&7) {
                     self.auto_wrap = action == 'h';
+                }
+                if values.contains(&45) {
+                    self.reverse_wrap = action == 'h';
                 }
                 if values.contains(&12) {
                     self.cursor_blink_override = Some(action == 'h');
