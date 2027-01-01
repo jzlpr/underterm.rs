@@ -198,6 +198,7 @@ impl Renderer {
                     && !cell.concealed
                     && (cell.underline || cell.double_underline || cell.link_id.is_some())
                 {
+                    let underline_color = cell.underline_color.unwrap_or(foreground);
                     fill_rect(
                         pixels,
                         width,
@@ -206,7 +207,7 @@ impl Renderer {
                         top + self.cell_height.saturating_sub(2),
                         self.cell_width,
                         1,
-                        foreground,
+                        underline_color,
                     );
                     if cell.double_underline {
                         fill_rect(
@@ -217,7 +218,7 @@ impl Renderer {
                             top + self.cell_height.saturating_sub(4),
                             self.cell_width,
                             1,
-                            foreground,
+                            underline_color,
                         );
                     }
                 }
