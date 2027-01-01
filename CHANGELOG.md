@@ -24,6 +24,7 @@
 - Added xterm Ctrl-function input sequences for F25 through F35.
 - Added DEC application keypad mode `CSI ?66 h` / `CSI ?66 l` with DECRQM status.
 - Added DECRQM status replies for ANSI insert and newline modes.
+- Added DEC left/right margin mode and DECSLRM horizontal margin setting.
 - Added pixel-size window requests with `CSI 4;height;width t`.
 - Added window-state (`CSI 11 t`) and screen-size (`CSI 19 t`) reports.
 - Added DECCOLM 80/132-column switching gated by DEC mode `?40`.
