@@ -1421,13 +1421,13 @@ impl Perform for Terminal {
         }
     }
 
-    fn esc_dispatch(&mut self, _intermediates: &[u8], _ignore: bool, byte: u8) {
+    fn esc_dispatch(&mut self, intermediates: &[u8], _ignore: bool, byte: u8) {
         match byte {
             b'7' => {
                 self.saved_cursor = (self.cursor_row, self.cursor_column);
                 self.saved_attributes = self.attributes;
             }
-            b'8' => {
+            b'8' if !intermediates.contains(&b'#') => {
                 self.cursor_row = self.saved_cursor.0.min(self.rows - 1);
                 self.cursor_column = self.saved_cursor.1.min(self.columns - 1);
                 self.attributes = self.saved_attributes;
@@ -1447,6 +1447,16 @@ impl Perform for Terminal {
             b'H' => self.tab_stops[self.cursor_column] = true,
             b'=' => self.application_keypad = true,
             b'>' => self.application_keypad = false,
+            b'8' if intermediates.contains(&b'#') => {
+                let mut cell = Cell::default();
+                cell.character = 'E';
+                for row in &mut self.lines {
+                    row.fill(cell);
+                }
+                self.line_wrapped.fill(false);
+                self.selection = None;
+                self.view_offset = 0;
+            }
             _ => {}
         }
     }

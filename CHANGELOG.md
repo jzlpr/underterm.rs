@@ -6,6 +6,7 @@
 
 - Added CSI horizontal and vertical relative cursor positioning.
 - Added SGR attribute preservation to cursor save/restore sequences.
+- Added DECALN screen alignment test (`ESC # 8`).
 - Added live configuration for monospace font family, terminal foreground/background, and cursor color, plus Bash and Zsh colored prompt examples in the README.
 - Added a Linux terminal window with CPU-rendered text, a PTY-backed shell, and automatic PTY resizing on Wayland and X11.
 - Added cursor movement, alternate-screen handling, title updates, cursor visibility, SGR colors (including indexed and true color), bold, italic, underline, inverse, faint, conceal, and strikethrough text.
