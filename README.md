@@ -12,7 +12,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Starts the user's `$SHELL` (or `/bin/sh`) in a PTY and keeps the PTY size in sync with the window.
 - Draws text with a system monospace font using CPU-rendered pixels.
 - Handles common cursor movement, erase, SGR colors (including indexed and true color), title changes, and cursor visibility.
-- Renders SGR italic, faint, and strikethrough text, alongside bold, underline, and inverse text.
+- Renders SGR italic, faint, conceal, and strikethrough text, alongside bold, underline, and inverse text.
 - Supports CSI insert, delete, erase, and scroll operations for characters and screen rows.
 - Honors DEC synchronized output (`?2026h` / `?2026l`) so full-screen redraws are presented together.
 - Can blink the cursor at a configurable interval with `cursor-blink` and `cursor-blink-interval` settings.
