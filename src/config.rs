@@ -79,11 +79,11 @@ impl Settings {
                 "font-size" => {
                     parse_number(value, 6.0, 48.0).map(|number| settings.font_size = number)
                 }
-                "font-family" if !value.is_empty() => {
+                "font-family" | "font_family" if !value.is_empty() => {
                     settings.font_family = Some(value.trim_matches(['"', '\'']).to_owned());
                     Some(())
                 }
-                "font-family" => None,
+                "font-family" | "font_family" => None,
                 "foreground" => parse_color(value).map(|color| settings.foreground = color),
                 "background" => parse_color(value).map(|color| settings.background = color),
                 "cursor-color" => parse_color(value).map(|color| settings.cursor_color = color),

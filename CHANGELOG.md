@@ -4,6 +4,8 @@
 
 ### Added
 
+- Accepted `font_family` as an alias for the documented `font-family` config setting.
+
 - Added SGR framed (`51`) and encircled (`52`) text, reset by `54`.
 - Added SGR underline colors with indexed/RGB `58` and reset `59`.
 - Added DECST8C to restore default eight-column tab stops.
