@@ -27,6 +27,8 @@ pub struct Cell {
     pub underline: bool,
     pub double_underline: bool,
     pub overline: bool,
+    pub framed: bool,
+    pub encircled: bool,
     pub strikethrough: bool,
     pub inverse: bool,
     pub link_id: Option<usize>,
@@ -73,6 +75,8 @@ impl Default for Cell {
             underline: false,
             double_underline: false,
             overline: false,
+            framed: false,
+            encircled: false,
             strikethrough: false,
             inverse: false,
             link_id: None,
@@ -93,6 +97,8 @@ struct Attributes {
     underline: bool,
     double_underline: bool,
     overline: bool,
+    framed: bool,
+    encircled: bool,
     strikethrough: bool,
     inverse: bool,
 }
@@ -111,6 +117,8 @@ impl Default for Attributes {
             underline: false,
             double_underline: false,
             overline: false,
+            framed: false,
+            encircled: false,
             strikethrough: false,
             inverse: false,
         }
@@ -914,6 +922,8 @@ impl Terminal {
             underline: self.attributes.underline,
             double_underline: self.attributes.double_underline,
             overline: self.attributes.overline,
+            framed: self.attributes.framed,
+            encircled: self.attributes.encircled,
             strikethrough: self.attributes.strikethrough,
             inverse: self.attributes.inverse,
             link_id: self.active_link,
@@ -1011,6 +1021,8 @@ impl Terminal {
             underline: self.attributes.underline,
             double_underline: self.attributes.double_underline,
             overline: self.attributes.overline,
+            framed: self.attributes.framed,
+            encircled: self.attributes.encircled,
             strikethrough: self.attributes.strikethrough,
             inverse: self.attributes.inverse,
             link_id: self.active_link,
@@ -1333,6 +1345,8 @@ impl Terminal {
                     self.attributes.double_underline = true;
                 }
                 53 => self.attributes.overline = true,
+                51 => self.attributes.framed = true,
+                52 => self.attributes.encircled = true,
                 7 => self.attributes.inverse = true,
                 22 => {
                     self.attributes.bold = false;
@@ -1346,6 +1360,10 @@ impl Terminal {
                 }
                 25 => self.attributes.blink = false,
                 55 => self.attributes.overline = false,
+                54 => {
+                    self.attributes.framed = false;
+                    self.attributes.encircled = false;
+                }
                 28 => self.attributes.concealed = false,
                 27 => self.attributes.inverse = false,
                 30..=37 => self.attributes.foreground = ansi_color(params[index] - 30, false),
@@ -1827,6 +1845,8 @@ fn is_default_blank(cell: Cell) -> bool {
         && !cell.underline
         && !cell.double_underline
         && !cell.overline
+        && !cell.framed
+        && !cell.encircled
         && !cell.strikethrough
         && !cell.inverse
         && cell.link_id.is_none()

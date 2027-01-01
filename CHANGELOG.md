@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added SGR framed (`51`) and encircled (`52`) text, reset by `54`.
 - Added DEC backarrow mode to choose BS or DEL for Backspace.
 - Added a secondary device-attributes response for `CSI > c` queries.
 - Added tertiary device-attributes (`CSI = c`) with a zeroed DECRPTUI report.

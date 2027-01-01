@@ -245,6 +245,30 @@ impl Renderer {
                         foreground,
                     );
                 }
+                if text_visible && !cell.concealed && cell.framed {
+                    draw_frame(
+                        pixels,
+                        width,
+                        height,
+                        left,
+                        top,
+                        self.cell_width,
+                        self.cell_height,
+                        foreground,
+                    );
+                }
+                if text_visible && !cell.concealed && cell.encircled {
+                    draw_ellipse_outline(
+                        pixels,
+                        width,
+                        height,
+                        left,
+                        top,
+                        self.cell_width,
+                        self.cell_height,
+                        foreground,
+                    );
+                }
             }
         }
         if terminal.scrollback_len() > 0 {
@@ -504,6 +528,76 @@ fn fill_rect(
         let start = py * width + x.min(width);
         let end = py * width + right;
         pixels[start..end].fill(color);
+    }
+}
+
+fn draw_frame(
+    pixels: &mut [u32],
+    width: usize,
+    height: usize,
+    left: usize,
+    top: usize,
+    cell_width: usize,
+    cell_height: usize,
+    color: u32,
+) {
+    if cell_width == 0 || cell_height == 0 {
+        return;
+    }
+    fill_rect(pixels, width, height, left, top, cell_width, 1, color);
+    fill_rect(
+        pixels,
+        width,
+        height,
+        left,
+        top + cell_height.saturating_sub(1),
+        cell_width,
+        1,
+        color,
+    );
+    fill_rect(pixels, width, height, left, top, 1, cell_height, color);
+    fill_rect(
+        pixels,
+        width,
+        height,
+        left + cell_width.saturating_sub(1),
+        top,
+        1,
+        cell_height,
+        color,
+    );
+}
+
+fn draw_ellipse_outline(
+    pixels: &mut [u32],
+    width: usize,
+    height: usize,
+    left: usize,
+    top: usize,
+    cell_width: usize,
+    cell_height: usize,
+    color: u32,
+) {
+    if cell_width == 0 || cell_height == 0 {
+        return;
+    }
+    let center_x = (cell_width - 1) as f32 / 2.0;
+    let center_y = (cell_height - 1) as f32 / 2.0;
+    let radius_x = (cell_width as f32 / 2.0).max(1.0);
+    let radius_y = (cell_height as f32 / 2.0).max(1.0);
+    for y in 0..cell_height {
+        for x in 0..cell_width {
+            let dx = (x as f32 - center_x) / radius_x;
+            let dy = (y as f32 - center_y) / radius_y;
+            let distance = dx * dx + dy * dy;
+            if (0.72..=1.15).contains(&distance) {
+                let px = left + x;
+                let py = top + y;
+                if px < width && py < height {
+                    pixels[py * width + px] = color;
+                }
+            }
+        }
     }
 }
 
