@@ -601,21 +601,21 @@ impl Terminal {
         }
     }
 
-    fn adjust_prompt_marks_for_lines(&mut self, row: usize, count: usize, inserting: bool) {
+    fn adjust_prompt_marks_for_region_lines(&mut self, row: usize, count: usize, inserting: bool) {
         let screen_start = self.scrollback.len();
         let start = screen_start + row;
-        let screen_end = screen_start + self.rows;
-        let end = start + count;
+        let region_end = screen_start + self.scroll_bottom + 1;
+        let edit_end = start + count;
         self.prompt_marks = self
             .prompt_marks
             .iter()
             .filter_map(|mark| {
-                if *mark < start || *mark >= screen_end {
+                if *mark < start || *mark >= region_end {
                     Some(*mark)
                 } else if inserting {
                     mark.checked_add(count)
-                        .filter(|shifted| *shifted < screen_end)
-                } else if *mark < end {
+                        .filter(|shifted| *shifted < region_end)
+                } else if *mark < edit_end {
                     None
                 } else {
                     Some(mark - count)
@@ -1170,27 +1170,35 @@ impl Terminal {
     }
 
     fn insert_lines(&mut self, count: usize) {
-        let count = count.min(self.rows - self.cursor_row);
-        self.adjust_prompt_marks_for_lines(self.cursor_row, count, true);
+        if self.cursor_row < self.scroll_top || self.cursor_row > self.scroll_bottom {
+            return;
+        }
+        let count = count.min(self.scroll_bottom - self.cursor_row + 1);
+        self.adjust_prompt_marks_for_region_lines(self.cursor_row, count, true);
         let blank = vec![Cell::default(); self.columns];
         for _ in 0..count {
-            self.lines.insert(self.cursor_row, blank.clone());
-            self.lines.pop();
-            self.line_wrapped.insert(self.cursor_row, false);
-            self.line_wrapped.pop();
+            self.lines[self.cursor_row..=self.scroll_bottom].rotate_right(1);
+            self.lines[self.cursor_row] = blank.clone();
+            self.line_wrapped[self.cursor_row..=self.scroll_bottom].rotate_right(1);
+            self.line_wrapped[self.cursor_row] = false;
         }
+        self.selection = None;
     }
 
     fn delete_lines(&mut self, count: usize) {
-        let count = count.min(self.rows - self.cursor_row);
-        self.adjust_prompt_marks_for_lines(self.cursor_row, count, false);
+        if self.cursor_row < self.scroll_top || self.cursor_row > self.scroll_bottom {
+            return;
+        }
+        let count = count.min(self.scroll_bottom - self.cursor_row + 1);
+        self.adjust_prompt_marks_for_region_lines(self.cursor_row, count, false);
         let blank = vec![Cell::default(); self.columns];
         for _ in 0..count {
-            self.lines.remove(self.cursor_row);
-            self.lines.push(blank.clone());
-            self.line_wrapped.remove(self.cursor_row);
-            self.line_wrapped.push(false);
+            self.lines[self.cursor_row..=self.scroll_bottom].rotate_left(1);
+            self.lines[self.scroll_bottom] = blank.clone();
+            self.line_wrapped[self.cursor_row..=self.scroll_bottom].rotate_left(1);
+            self.line_wrapped[self.scroll_bottom] = false;
         }
+        self.selection = None;
     }
 
     fn scroll_screen_up(&mut self, count: usize) {

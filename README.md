@@ -32,6 +32,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Restores the prior SGR colors and text style when leaving the alternate screen.
 - Supports DEC automatic line wrapping (`CSI ?7h` / `CSI ?7l`).
 - Supports DEC top/bottom scroll margins (`CSI top;bottom r`) and origin mode (`CSI ?6h` / `CSI ?6l`).
+- Keeps CSI insert/delete-line operations inside the active scroll margins.
 - Retains up to 10,000 rows when output scrolls and lets the mouse wheel browse that history.
 - Supports `CSI 3 J` to clear scrollback without erasing the visible screen.
 - Reflows soft-wrapped output and scrollback when the window width changes, while keeping hard line breaks intact.
