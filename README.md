@@ -20,7 +20,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports DECSTR (`CSI ! p`) to reset terminal modes and text styling without clearing the screen.
 - Supports RIS (`ESC c`) to reset modes, screen contents, scrollback, and the window title.
 - Answers DECRQM mode queries (`CSI ? Ps $ p`) with set, reset, or unrecognized status replies.
-- Renders SGR italic, faint, conceal, overline, strikethrough, and double underline, alongside bold, underline, and inverse text.
+- Renders SGR italic, faint, conceal, blink, overline, strikethrough, and double underline, alongside bold, underline, and inverse text.
 - Supports CSI insert, delete, erase, and scroll operations for characters and screen rows.
 - Supports ANSI insert mode (`CSI 4 h` / `CSI 4 l`) to shift existing text as new characters are typed.
 - Supports CSI REP (`CSI n b`) to repeat the previous printed character.

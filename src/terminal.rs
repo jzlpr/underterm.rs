@@ -20,6 +20,7 @@ pub struct Cell {
     pub background: u32,
     pub bold: bool,
     pub faint: bool,
+    pub blink: bool,
     pub concealed: bool,
     pub italic: bool,
     pub underline: bool,
@@ -64,6 +65,7 @@ impl Default for Cell {
             background: DEFAULT_BG,
             bold: false,
             faint: false,
+            blink: false,
             concealed: false,
             italic: false,
             underline: false,
@@ -82,6 +84,7 @@ struct Attributes {
     background: u32,
     bold: bool,
     faint: bool,
+    blink: bool,
     concealed: bool,
     italic: bool,
     underline: bool,
@@ -98,6 +101,7 @@ impl Default for Attributes {
             background: DEFAULT_BG,
             bold: false,
             faint: false,
+            blink: false,
             concealed: false,
             italic: false,
             underline: false,
@@ -147,6 +151,7 @@ pub struct Terminal {
     auto_wrap: bool,
     insert_mode: bool,
     cursor_blink_phase: bool,
+    text_blink_phase: bool,
     cursor_shape: CursorShape,
     pub cursor_visible: bool,
     pub title: Option<String>,
@@ -197,6 +202,7 @@ impl Terminal {
             auto_wrap: true,
             insert_mode: false,
             cursor_blink_phase: true,
+            text_blink_phase: true,
             cursor_shape: CursorShape::default(),
             cursor_visible: true,
             title: None,
@@ -258,6 +264,18 @@ impl Terminal {
 
     pub fn set_cursor_blink_phase(&mut self, visible: bool) {
         self.cursor_blink_phase = visible;
+    }
+
+    pub fn text_blink_phase(&self) -> bool {
+        self.text_blink_phase
+    }
+
+    pub fn set_text_blink_phase(&mut self, visible: bool) {
+        self.text_blink_phase = visible;
+    }
+
+    pub fn has_blinking_text(&self) -> bool {
+        self.lines.iter().flatten().any(|cell| cell.blink)
     }
 
     pub fn application_cursor_keys(&self) -> bool {
@@ -850,6 +868,7 @@ impl Terminal {
             background: self.attributes.background,
             bold: self.attributes.bold,
             faint: self.attributes.faint,
+            blink: self.attributes.blink,
             concealed: self.attributes.concealed,
             italic: self.attributes.italic,
             underline: self.attributes.underline,
@@ -945,6 +964,7 @@ impl Terminal {
             background: self.attributes.background,
             bold: self.attributes.bold,
             faint: self.attributes.faint,
+            blink: self.attributes.blink,
             concealed: self.attributes.concealed,
             italic: self.attributes.italic,
             underline: self.attributes.underline,
@@ -1022,6 +1042,7 @@ impl Terminal {
         self.saved_attributes = Attributes::default();
         self.cursor_visible = true;
         self.cursor_blink_phase = true;
+        self.text_blink_phase = true;
         self.cursor_shape = CursorShape::default();
         self.application_cursor_keys = false;
         self.application_keypad = false;
@@ -1213,6 +1234,7 @@ impl Terminal {
                 0 => self.attributes = Attributes::default(),
                 1 => self.attributes.bold = true,
                 2 => self.attributes.faint = true,
+                5 | 6 => self.attributes.blink = true,
                 8 => self.attributes.concealed = true,
                 3 => self.attributes.italic = true,
                 9 => self.attributes.strikethrough = true,
@@ -1236,6 +1258,7 @@ impl Terminal {
                     self.attributes.underline = false;
                     self.attributes.double_underline = false;
                 }
+                25 => self.attributes.blink = false,
                 55 => self.attributes.overline = false,
                 28 => self.attributes.concealed = false,
                 27 => self.attributes.inverse = false,
@@ -1640,6 +1663,7 @@ fn is_default_blank(cell: Cell) -> bool {
         && cell.background == DEFAULT_BG
         && !cell.bold
         && !cell.faint
+        && !cell.blink
         && !cell.italic
         && !cell.underline
         && !cell.double_underline

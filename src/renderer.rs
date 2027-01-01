@@ -166,6 +166,7 @@ impl Renderer {
                 }
                 let left = PADDING + column * self.cell_width;
                 let top = PADDING + row * self.cell_height;
+                let text_visible = !cell.blink || terminal.text_blink_phase();
                 fill_rect(
                     pixels,
                     width,
@@ -176,7 +177,7 @@ impl Renderer {
                     self.cell_height,
                     background,
                 );
-                if cell.character != ' ' && !cell.concealed {
+                if cell.character != ' ' && !cell.concealed && text_visible {
                     self.draw_glyph(
                         pixels,
                         width,
@@ -189,7 +190,8 @@ impl Renderer {
                         cell.italic,
                     );
                 }
-                if !cell.concealed
+                if text_visible
+                    && !cell.concealed
                     && (cell.underline || cell.double_underline || cell.link_id.is_some())
                 {
                     fill_rect(
@@ -215,7 +217,7 @@ impl Renderer {
                         );
                     }
                 }
-                if !cell.concealed && cell.overline {
+                if text_visible && !cell.concealed && cell.overline {
                     fill_rect(
                         pixels,
                         width,
@@ -227,7 +229,7 @@ impl Renderer {
                         foreground,
                     );
                 }
-                if !cell.concealed && cell.strikethrough {
+                if text_visible && !cell.concealed && cell.strikethrough {
                     fill_rect(
                         pixels,
                         width,
@@ -292,7 +294,8 @@ impl Renderer {
                         cursor_color,
                     );
                     let cell = terminal.cell(row, column);
-                    if cell.character != ' ' && !cell.concealed {
+                    let text_visible = !cell.blink || terminal.text_blink_phase();
+                    if cell.character != ' ' && !cell.concealed && text_visible {
                         let cell_foreground = if cell.foreground == DEFAULT_FG {
                             self.foreground
                         } else {

@@ -109,6 +109,7 @@ fn main() -> Result<()> {
     let mut next_cursor_blink = settings
         .cursor_blink
         .then(|| Instant::now() + Duration::from_millis(settings.cursor_blink_interval_ms));
+    let mut next_text_blink = None;
     let mut pending_terminal_redraw = false;
     let window_resources = Rc::new(RefCell::new(None));
     let resumed_resources = window_resources.clone();
@@ -139,6 +140,7 @@ fn main() -> Result<()> {
                 Some(next_config_check),
                 sync_output_deadline,
                 next_cursor_blink,
+                next_text_blink,
             ]
             .into_iter()
             .flatten()
@@ -621,6 +623,24 @@ fn main() -> Result<()> {
                             Some(now + Duration::from_millis(settings.cursor_blink_interval_ms));
                         window.request_redraw();
                     }
+                    if !terminal.has_blinking_text() {
+                        terminal.set_text_blink_phase(true);
+                        next_text_blink = None;
+                    } else if terminal.synchronized_output() {
+                        if next_text_blink.is_some_and(|deadline| now >= deadline) {
+                            next_text_blink = Some(
+                                now + Duration::from_millis(settings.cursor_blink_interval_ms),
+                            );
+                        }
+                    } else if next_text_blink.is_some_and(|deadline| now >= deadline) {
+                        terminal.set_text_blink_phase(!terminal.text_blink_phase());
+                        next_text_blink =
+                            Some(now + Duration::from_millis(settings.cursor_blink_interval_ms));
+                        window.request_redraw();
+                    } else if next_text_blink.is_none() {
+                        next_text_blink =
+                            Some(now + Duration::from_millis(settings.cursor_blink_interval_ms));
+                    }
                     if !terminal.synchronized_output() && pending_terminal_redraw {
                         pending_terminal_redraw = false;
                         window.request_redraw();
@@ -629,6 +649,7 @@ fn main() -> Result<()> {
                         Some(next_config_check),
                         sync_output_deadline,
                         next_cursor_blink,
+                        next_text_blink,
                     ]
                     .into_iter()
                     .flatten()

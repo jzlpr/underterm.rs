@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added blinking text with SGR `5`/`6` and reset `25`.
 - Added `CSI 3 J` to clear scrollback while preserving the visible screen.
 - Added RIS (`ESC c`) to reset terminal state and clear screen history.
 - Preserved cursor SGR colors and text attributes across alternate-screen switches.
