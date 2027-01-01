@@ -679,6 +679,23 @@ impl Terminal {
         }
     }
 
+    fn tab_forward(&mut self) {
+        self.cursor_column = self
+            .tab_stops
+            .get(self.cursor_column + 1..)
+            .unwrap_or(&[])
+            .iter()
+            .position(|stop| *stop)
+            .map_or(self.columns - 1, |offset| self.cursor_column + offset + 1);
+    }
+
+    fn tab_backward(&mut self) {
+        self.cursor_column = self.tab_stops[..self.cursor_column]
+            .iter()
+            .rposition(|stop| *stop)
+            .unwrap_or(0);
+    }
+
     fn reflow(&mut self, columns: usize, rows: usize) {
         let all_wrapped: Vec<bool> = self
             .scrollback_wrapped
@@ -1129,13 +1146,7 @@ impl Perform for Terminal {
         match byte {
             b'\x08' => self.cursor_column = self.cursor_column.saturating_sub(1),
             b'\t' => {
-                self.cursor_column = self
-                    .tab_stops
-                    .get(self.cursor_column + 1..)
-                    .unwrap_or(&[])
-                    .iter()
-                    .position(|stop| *stop)
-                    .map_or(self.columns - 1, |offset| self.cursor_column + offset + 1);
+                self.tab_forward();
             }
             b'\n' | b'\x0b' | b'\x0c' => self.line_feed(),
             b'\r' => self.cursor_column = 0,
@@ -1224,6 +1235,16 @@ impl Perform for Terminal {
                     for _ in 0..first {
                         self.put_character(character);
                     }
+                }
+            }
+            'I' => {
+                for _ in 0..first {
+                    self.tab_forward();
+                }
+            }
+            'Z' => {
+                for _ in 0..first {
+                    self.tab_backward();
                 }
             }
             'g' => match values.first().copied().unwrap_or(0) {
