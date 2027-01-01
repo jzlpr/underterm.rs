@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added ANSI newline mode (`CSI 20 h` / `CSI 20 l`).
 - Made CSI insert/delete-line operations respect active scroll margins.
 - Added blinking text with SGR `5`/`6` and reset `25`.
 - Added `CSI 3 J` to clear scrollback while preserving the visible screen.
