@@ -220,6 +220,8 @@ pub struct Terminal {
     single_shift: Option<usize>,
     saved_dec_modes: Vec<(u16, bool)>,
     modify_other_keys_level: u8,
+    c1_8bit_output: bool,
+    utf8_continuation_bytes: u8,
 }
 
 impl Terminal {
@@ -306,17 +308,46 @@ impl Terminal {
             single_shift: None,
             saved_dec_modes: Vec::new(),
             modify_other_keys_level: 0,
+            c1_8bit_output: false,
+            utf8_continuation_bytes: 0,
         }
     }
 
     pub fn feed(&mut self, bytes: &[u8]) {
         self.cursor_blink_phase = true;
+        let bytes = self.normalize_c1_controls(bytes);
         let mut parser = std::mem::replace(&mut self.parser, Parser::new());
-        parser.advance(self, bytes);
+        parser.advance(self, &bytes);
         self.parser = parser;
         if self.search.is_some() {
             self.refresh_search();
         }
+    }
+
+    fn normalize_c1_controls(&mut self, bytes: &[u8]) -> Vec<u8> {
+        let mut normalized = Vec::with_capacity(bytes.len());
+        for &byte in bytes {
+            if self.utf8_continuation_bytes > 0 {
+                if byte & 0xc0 == 0x80 {
+                    normalized.push(byte);
+                    self.utf8_continuation_bytes -= 1;
+                    continue;
+                }
+                self.utf8_continuation_bytes = 0;
+            }
+            if (0x80..=0x9f).contains(&byte) {
+                normalized.extend_from_slice(&[0x1b, byte - 0x40]);
+                continue;
+            }
+            self.utf8_continuation_bytes = match byte {
+                0xc2..=0xdf => 1,
+                0xe0..=0xef => 2,
+                0xf0..=0xf4 => 3,
+                _ => 0,
+            };
+            normalized.push(byte);
+        }
+        normalized
     }
 
     pub fn rows(&self) -> usize {
@@ -793,6 +824,30 @@ impl Terminal {
 
     pub fn drain_responses(&mut self) -> Vec<Vec<u8>> {
         std::mem::take(&mut self.responses)
+            .iter()
+            .map(|response| self.encode_response(response))
+            .collect()
+    }
+
+    pub fn encode_response(&self, bytes: &[u8]) -> Vec<u8> {
+        if !self.c1_8bit_output {
+            return bytes.to_vec();
+        }
+        let mut encoded = Vec::with_capacity(bytes.len());
+        let mut index = 0;
+        while index < bytes.len() {
+            if bytes[index] == 0x1b
+                && let Some(&next) = bytes.get(index + 1)
+                && matches!(next, b'[' | b']' | b'P' | b'\\' | b'^' | b'_' | b'X')
+            {
+                encoded.push(next + 0x40);
+                index += 2;
+            } else {
+                encoded.push(bytes[index]);
+                index += 1;
+            }
+        }
+        encoded
     }
 
     pub fn take_window_resize_request(&mut self) -> Option<(usize, usize)> {
@@ -1282,6 +1337,8 @@ impl Terminal {
         self.single_shift = None;
         self.saved_dec_modes.clear();
         self.modify_other_keys_level = 0;
+        self.c1_8bit_output = false;
+        self.utf8_continuation_bytes = 0;
         self.backarrow_sends_bs = false;
         self.focus_reporting = false;
         self.mouse_tracking_mode = 0;
@@ -2568,6 +2625,14 @@ impl Perform for Terminal {
 
     fn esc_dispatch(&mut self, intermediates: &[u8], _ignore: bool, byte: u8) {
         self.wrap_pending = false;
+        if intermediates.contains(&b' ') {
+            match byte {
+                b'F' => self.c1_8bit_output = false,
+                b'G' => self.c1_8bit_output = true,
+                _ => {}
+            }
+            return;
+        }
         if intermediates
             .iter()
             .any(|intermediate| matches!(intermediate, b'(' | b')' | b'*' | b'+'))

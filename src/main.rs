@@ -739,7 +739,9 @@ fn main() -> Result<()> {
                             "\x1b]52;{selection};{}\x1b\\",
                             encode_base64(text.as_bytes())
                         );
-                        if let Err(error) = shell.write(response.as_bytes()) {
+                        if let Err(error) =
+                            shell.write(&terminal.encode_response(response.as_bytes()))
+                        {
                             eprintln!("underterm.rs: could not answer clipboard query: {error}");
                         }
                     }
@@ -758,7 +760,9 @@ fn main() -> Result<()> {
                     {
                         let response =
                             format!("\x1b[3;{};{}t", position.x as u16, position.y as u16);
-                        if let Err(error) = shell.write(response.as_bytes()) {
+                        if let Err(error) =
+                            shell.write(&terminal.encode_response(response.as_bytes()))
+                        {
                             eprintln!("underterm.rs: could not report window position: {error}");
                         }
                     }

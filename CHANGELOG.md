@@ -16,6 +16,7 @@
 - Added xterm icon-label and window-title reports.
 - Added xterm `modifyOtherKeys` modes and key encoding for modified characters and control keys.
 - Added G2/G3 charset designation, locking shifts, and single shifts.
+- Added raw 8-bit C1 control input and S7C1T/S8C1T response encoding.
 - Accepted `font_family` as an alias for the documented `font-family` config setting.
 
 ## 0.2.0

@@ -113,6 +113,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Reports only the Kitty keyboard enhancement flags implemented by the port (1, 2, 8, and 16).
 - Supports ISO 2022 ASCII, UK, and DEC Special Graphics sets in G0/G1, switched with SI and SO.
 - Supports G2/G3 charset designation (`ESC *` / `ESC +`), locking shifts (`ESC n` / `ESC o`), and single shifts (`ESC N` / `ESC O`).
+- Accepts raw 8-bit C1 controls and selects 7-bit or 8-bit C1 reply encoding with S7C1T (`ESC SP F`) and S8C1T (`ESC SP G`).
 - Answers DECID (`ESC Z`) with a primary device-attributes response.
 - Saves and restores supported DEC private modes with `CSI ? Ps s` and `CSI ? Ps r`.
 - Answers xterm icon-label and window-title queries with `CSI 20 t` and `CSI 21 t`.
