@@ -10,7 +10,8 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 
 - Opens a Wayland or X11 window through `winit`.
 - Starts the user's `$SHELL` (or `/bin/sh`) in a PTY and keeps the PTY size in sync with the window.
-- Draws text with a system monospace font using CPU-rendered pixels.
+- Draws text with a selectable installed monospace font using CPU-rendered pixels.
+- Lets you configure the default text, background, and cursor colors; SGR colors from terminal programs and shell prompts are also rendered.
 - Handles common cursor movement, erase, SGR colors (including indexed and true color), title changes, and cursor visibility.
 - Renders SGR italic, faint, conceal, overline, strikethrough, and double underline, alongside bold, underline, and inverse text.
 - Supports CSI insert, delete, erase, and scroll operations for characters and screen rows.
@@ -38,7 +39,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Reports mouse clicks, drags, motion, and wheel events to programs that enable DEC mouse tracking; otherwise the wheel navigates scrollback and left-drag selects text.
 - Reports window focus changes as `CSI I` and `CSI O` when a terminal application enables DEC focus reporting (`CSI ?1004 h`).
 - Honors bracketed-paste mode when the running program enables it.
-- Reads startup settings for font size, window size, scrollback length, wheel speed, and shell.
+- Reads startup settings for font family and size, terminal colors, window size, scrollback length, wheel speed, and shell.
 - Sends printable input, control keys, arrows, navigation keys, and terminal query replies.
 - Supports default eight-column tab stops, custom stops (`ESC H`), and clearing stops (`CSI g`, `CSI 3g`).
 - Supports CSI CHT/CBT (`CSI n I` / `CSI n Z`) to move forward or backward between tab stops.
@@ -54,7 +55,19 @@ cargo run --release
 
 The first launch uses the first installed monospace font selected by `fontdb`. Until this port ships its own terminfo entry, the PTY reports `TERM=xterm-256color` and `COLORTERM=truecolor`.
 
-Copy `data/config` to `~/.config/underterm/config` to set the startup options. `UNDERTERM_CONFIG` can point at a different file. The file is checked once a second: font size, window dimensions, scrollback length, wheel speed, cursor blinking, and cursor shape update in an open window. A shell change applies when a new terminal starts.
+Copy `data/config` to `~/.config/underterm/config` to set the startup options. `UNDERTERM_CONFIG` can point at a different file. The file is checked once a second: font family and size, window dimensions, scrollback length, wheel speed, cursor blinking and shape, and terminal colors update in an open window. A shell change applies when a new terminal starts. `font-family` must match an installed monospace family; leave it commented to use the system default.
+
+The prompt itself is colored by your shell's `PS1` setting. For Bash, add this to `~/.bashrc`:
+
+```bash
+PS1='\[\e[1;32m\]\u@\h \[\e[1;34m\]\w\[\e[0m\]\$ '
+```
+
+For Zsh, add this to `~/.zshrc`:
+
+```zsh
+PROMPT='%F{green}%n@%m %F{blue}%~%f %# '
+```
 
 ## Port plan
 

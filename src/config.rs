@@ -5,6 +5,10 @@ use std::path::PathBuf;
 #[derive(Debug)]
 pub struct Settings {
     pub font_size: f32,
+    pub font_family: Option<String>,
+    pub foreground: u32,
+    pub background: u32,
+    pub cursor_color: u32,
     pub columns: usize,
     pub rows: usize,
     pub scrollback: usize,
@@ -20,6 +24,10 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             font_size: 16.0,
+            font_family: None,
+            foreground: 0xeeeeee,
+            background: 0x111318,
+            cursor_color: 0xe5c07b,
             columns: 96,
             rows: 36,
             scrollback: 10_000,
@@ -71,6 +79,14 @@ impl Settings {
                 "font-size" => {
                     parse_number(value, 6.0, 48.0).map(|number| settings.font_size = number)
                 }
+                "font-family" if !value.is_empty() => {
+                    settings.font_family = Some(value.trim_matches(['"', '\'']).to_owned());
+                    Some(())
+                }
+                "font-family" => None,
+                "foreground" => parse_color(value).map(|color| settings.foreground = color),
+                "background" => parse_color(value).map(|color| settings.background = color),
+                "cursor-color" => parse_color(value).map(|color| settings.cursor_color = color),
                 "columns" => parse_integer(value, 20, 512).map(|number| settings.columns = number),
                 "rows" => parse_integer(value, 5, 200).map(|number| settings.rows = number),
                 "scrollback" => {
@@ -152,4 +168,11 @@ fn parse_bool(value: &str) -> Option<bool> {
         "false" => Some(false),
         _ => None,
     }
+}
+
+fn parse_color(value: &str) -> Option<u32> {
+    let hex = value.strip_prefix('#').unwrap_or(value);
+    (hex.len() == 6)
+        .then(|| u32::from_str_radix(hex, 16).ok())
+        .flatten()
 }
