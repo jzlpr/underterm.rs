@@ -22,6 +22,7 @@ pub struct Cell {
     pub faint: bool,
     pub blink: bool,
     pub concealed: bool,
+    pub protected: bool,
     pub italic: bool,
     pub underline: bool,
     pub double_underline: bool,
@@ -67,6 +68,7 @@ impl Default for Cell {
             faint: false,
             blink: false,
             concealed: false,
+            protected: false,
             italic: false,
             underline: false,
             double_underline: false,
@@ -86,6 +88,7 @@ struct Attributes {
     faint: bool,
     blink: bool,
     concealed: bool,
+    protected: bool,
     italic: bool,
     underline: bool,
     double_underline: bool,
@@ -103,6 +106,7 @@ impl Default for Attributes {
             faint: false,
             blink: false,
             concealed: false,
+            protected: false,
             italic: false,
             underline: false,
             double_underline: false,
@@ -905,6 +909,7 @@ impl Terminal {
             faint: self.attributes.faint,
             blink: self.attributes.blink,
             concealed: self.attributes.concealed,
+            protected: self.attributes.protected,
             italic: self.attributes.italic,
             underline: self.attributes.underline,
             double_underline: self.attributes.double_underline,
@@ -1001,6 +1006,7 @@ impl Terminal {
             faint: self.attributes.faint,
             blink: self.attributes.blink,
             concealed: self.attributes.concealed,
+            protected: self.attributes.protected,
             italic: self.attributes.italic,
             underline: self.attributes.underline,
             double_underline: self.attributes.double_underline,
@@ -1165,6 +1171,39 @@ impl Terminal {
             line.fill(blank);
         }
         self.line_wrapped.fill(false);
+    }
+
+    fn selective_erase_range(&mut self, row: usize, start: usize, end: usize) {
+        let mut blank = self.blank_cell();
+        blank.protected = false;
+        for cell in &mut self.lines[row][start..end] {
+            if !cell.protected {
+                *cell = blank;
+            }
+        }
+    }
+
+    fn selective_erase_display(&mut self, mode: u16) {
+        match mode {
+            1 => {
+                for row in 0..self.cursor_row {
+                    self.selective_erase_range(row, 0, self.columns);
+                }
+                self.selective_erase_range(self.cursor_row, 0, self.cursor_column + 1);
+            }
+            2 => {
+                for row in 0..self.rows {
+                    self.selective_erase_range(row, 0, self.columns);
+                }
+            }
+            _ => {
+                self.selective_erase_range(self.cursor_row, self.cursor_column, self.columns);
+                for row in self.cursor_row + 1..self.rows {
+                    self.selective_erase_range(row, 0, self.columns);
+                }
+            }
+        }
+        self.selection = None;
     }
 
     fn clear_scrollback(&mut self) {
@@ -1459,6 +1498,9 @@ impl Perform for Terminal {
                     self.cursor_column = 0;
                 }
             }
+            'J' if intermediates.contains(&b'?') => {
+                self.selective_erase_display(values.first().copied().unwrap_or(0));
+            }
             'J' => match values.first().copied().unwrap_or(0) {
                 2 => self.clear_screen(),
                 3 => self.clear_scrollback(),
@@ -1479,6 +1521,18 @@ impl Perform for Terminal {
                     }
                 }
             },
+            'K' if intermediates.contains(&b'?') => {
+                match values.first().copied().unwrap_or(0) {
+                    1 => self.selective_erase_range(self.cursor_row, 0, self.cursor_column + 1),
+                    2 => self.selective_erase_range(self.cursor_row, 0, self.columns),
+                    _ => self.selective_erase_range(
+                        self.cursor_row,
+                        self.cursor_column,
+                        self.columns,
+                    ),
+                }
+                self.selection = None;
+            }
             'K' => match values.first().copied().unwrap_or(0) {
                 1 => self.clear_line_to_cursor(),
                 2 => {
@@ -1559,6 +1613,9 @@ impl Perform for Terminal {
                 }
                 _ => {}
             },
+            'q' if intermediates.contains(&b'"') => {
+                self.attributes.protected = values.first().copied() == Some(1);
+            }
             's' => {
                 self.saved_cursor = (self.cursor_row, self.cursor_column);
                 self.saved_attributes = self.attributes;
@@ -1760,6 +1817,7 @@ fn is_default_blank(cell: Cell) -> bool {
         && !cell.bold
         && !cell.faint
         && !cell.blink
+        && !cell.protected
         && !cell.italic
         && !cell.underline
         && !cell.double_underline
