@@ -1039,6 +1039,20 @@ impl Terminal {
         self.view_offset = 0;
     }
 
+    fn hard_reset(&mut self) {
+        self.soft_reset();
+        self.saved_main_screen = None;
+        self.lines = vec![vec![Cell::default(); self.columns]; self.rows];
+        self.line_wrapped = vec![false; self.rows];
+        self.scrollback.clear();
+        self.scrollback_wrapped.clear();
+        self.prompt_marks.clear();
+        self.links.clear();
+        self.search = None;
+        self.responses.clear();
+        self.title = Some("underterm.rs".to_owned());
+    }
+
     fn dec_mode_status(&self, mode: u16) -> u8 {
         let enabled = match mode {
             1 => Some(self.application_cursor_keys),
@@ -1539,6 +1553,7 @@ impl Perform for Terminal {
             b'H' => self.tab_stops[self.cursor_column] = true,
             b'=' => self.application_keypad = true,
             b'>' => self.application_keypad = false,
+            b'c' => self.hard_reset(),
             b'8' if intermediates.contains(&b'#') => {
                 let mut cell = Cell::default();
                 cell.character = 'E';
