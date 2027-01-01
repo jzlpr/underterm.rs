@@ -60,6 +60,10 @@ impl Renderer {
         )
     }
 
+    pub fn cell_size(&self) -> (usize, usize) {
+        (self.cell_width, self.cell_height)
+    }
+
     pub fn set_font_size(&mut self, font_size: f32) {
         if !font_size.is_finite() || !(6.0..=48.0).contains(&font_size) {
             return;

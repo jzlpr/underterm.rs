@@ -117,6 +117,10 @@ pub struct Terminal {
     parser: Parser,
     rows: usize,
     columns: usize,
+    pixel_width: u32,
+    pixel_height: u32,
+    cell_width: usize,
+    cell_height: usize,
     scroll_top: usize,
     scroll_bottom: usize,
     origin_mode: bool,
@@ -168,6 +172,10 @@ impl Terminal {
             parser: Parser::new(),
             rows,
             columns,
+            pixel_width: 0,
+            pixel_height: 0,
+            cell_width: 0,
+            cell_height: 0,
             scroll_top: 0,
             scroll_bottom: rows - 1,
             origin_mode: false,
@@ -230,6 +238,16 @@ impl Terminal {
 
     pub fn columns(&self) -> usize {
         self.columns
+    }
+
+    pub fn set_pixel_size(&mut self, width: u32, height: u32) {
+        self.pixel_width = width;
+        self.pixel_height = height;
+    }
+
+    pub fn set_cell_size(&mut self, width: usize, height: usize) {
+        self.cell_width = width;
+        self.cell_height = height;
     }
 
     pub fn cell(&self, row: usize, column: usize) -> Cell {
@@ -1531,6 +1549,12 @@ impl Perform for Terminal {
             't' if values.first().copied() == Some(18) => self
                 .responses
                 .push(format!("\x1b[8;{};{}t", self.rows, self.columns).into_bytes()),
+            't' if values.first().copied() == Some(14) => self
+                .responses
+                .push(format!("\x1b[4;{};{}t", self.pixel_height, self.pixel_width).into_bytes()),
+            't' if values.first().copied() == Some(16) => self
+                .responses
+                .push(format!("\x1b[6;{};{}t", self.cell_height, self.cell_width).into_bytes()),
             'c' if intermediates.contains(&b'>') => {
                 if values.first().copied().unwrap_or(0) == 0 {
                     self.responses.push(b"\x1b[>0;0;0c".to_vec());
