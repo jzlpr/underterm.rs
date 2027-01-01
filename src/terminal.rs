@@ -1165,6 +1165,7 @@ impl Terminal {
             5 => Some(self.reverse_video),
             6 => Some(self.origin_mode),
             7 => Some(self.auto_wrap),
+            12 => Some(self.cursor_blink_override.unwrap_or(false)),
             25 => Some(self.cursor_visible),
             67 => Some(self.backarrow_sends_bs),
             47 | 1047 | 1049 => Some(self.saved_main_screen.is_some()),
@@ -1748,6 +1749,9 @@ impl Perform for Terminal {
                 }
                 if values.contains(&7) {
                     self.auto_wrap = action == 'h';
+                }
+                if values.contains(&12) {
+                    self.cursor_blink_override = Some(action == 'h');
                 }
                 if values.contains(&6) {
                     self.origin_mode = action == 'h';
