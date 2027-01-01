@@ -105,6 +105,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Answers `CSI 14 t` and `CSI 16 t` with window and cell dimensions in pixels.
 - Answers secondary device-attribute queries (`CSI > c`) with a generic VT100 identity.
 - Answers tertiary device-attribute queries (`CSI = c`) with a zeroed terminal-unit ID.
+- Supports Kitty keyboard protocol mode push/pop and current-flag queries (`CSI > u`, `CSI < u`, `CSI ? u`).
 
 ## Build and run
 

@@ -204,6 +204,8 @@ pub struct Terminal {
     window_position_report_pending: bool,
     clipboard_set_requests: Vec<Vec<u8>>,
     clipboard_query_requests: Vec<Vec<u8>>,
+    kitty_keyboard_flags: u8,
+    kitty_keyboard_stack: Vec<u8>,
 }
 
 impl Terminal {
@@ -283,6 +285,8 @@ impl Terminal {
             window_position_report_pending: false,
             clipboard_set_requests: Vec::new(),
             clipboard_query_requests: Vec::new(),
+            kitty_keyboard_flags: 0,
+            kitty_keyboard_stack: Vec::new(),
         }
     }
 
@@ -375,6 +379,10 @@ impl Terminal {
 
     pub fn application_keypad(&self) -> bool {
         self.application_keypad
+    }
+
+    pub fn kitty_keyboard_flags(&self) -> u8 {
+        self.kitty_keyboard_flags
     }
 
     pub fn backarrow_sends_bs(&self) -> bool {
@@ -1244,6 +1252,8 @@ impl Terminal {
         self.column_mode_132 = false;
         self.application_cursor_keys = false;
         self.application_keypad = false;
+        self.kitty_keyboard_flags = 0;
+        self.kitty_keyboard_stack.clear();
         self.backarrow_sends_bs = false;
         self.focus_reporting = false;
         self.mouse_tracking_mode = 0;
@@ -1737,6 +1747,35 @@ impl Perform for Terminal {
             .filter(|value| *value != 0)
             .unwrap_or(1) as usize;
         match action {
+            'u' if intermediates.contains(&b'?') => self
+                .responses
+                .push(format!("\x1b[?{}u", self.kitty_keyboard_flags).into_bytes()),
+            'u' if intermediates.contains(&b'>') => {
+                if self.kitty_keyboard_stack.len() == 16 {
+                    self.kitty_keyboard_stack.remove(0);
+                }
+                self.kitty_keyboard_stack.push(self.kitty_keyboard_flags);
+                self.kitty_keyboard_flags = values.first().copied().unwrap_or(0).min(31) as u8;
+            }
+            'u' if intermediates.contains(&b'<') => {
+                for _ in 0..first.min(16) {
+                    if let Some(flags) = self.kitty_keyboard_stack.pop() {
+                        self.kitty_keyboard_flags = flags;
+                    } else {
+                        self.kitty_keyboard_flags = 0;
+                    }
+                }
+            }
+            'u' if intermediates.contains(&b'=') => {
+                let flags = values.first().copied().unwrap_or(0).min(31) as u8;
+                let mode = values.get(1).copied().unwrap_or(1);
+                match mode {
+                    1 => self.kitty_keyboard_flags = flags,
+                    2 => self.kitty_keyboard_flags |= flags,
+                    3 => self.kitty_keyboard_flags &= !flags,
+                    _ => {}
+                }
+            }
             'A' => {
                 let top = if self.origin_mode { self.scroll_top } else { 0 };
                 self.cursor_row = self.cursor_row.saturating_sub(first).max(top);
