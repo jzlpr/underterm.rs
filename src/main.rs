@@ -811,8 +811,16 @@ fn key_bytes(
         } else {
             "\x1b[D"
         }),
-        Key::Named(NamedKey::Home) => Some("\x1b[H"),
-        Key::Named(NamedKey::End) => Some("\x1b[F"),
+        Key::Named(NamedKey::Home) => Some(if application_cursor_keys {
+            "\x1bOH"
+        } else {
+            "\x1b[H"
+        }),
+        Key::Named(NamedKey::End) => Some(if application_cursor_keys {
+            "\x1bOF"
+        } else {
+            "\x1b[F"
+        }),
         Key::Named(NamedKey::Delete) => Some("\x1b[3~"),
         Key::Named(NamedKey::Insert) => Some("\x1b[2~"),
         Key::Named(NamedKey::PageUp) => Some("\x1b[5~"),

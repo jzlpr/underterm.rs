@@ -58,6 +58,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Sends xterm function-key sequences for F1 through F12.
 - Encodes Shift, Alt, and Ctrl modifiers on arrow and navigation keys using xterm CSI sequences.
 - Sends Alt-modified printable input as an ESC prefix followed by the character.
+- Sends Home and End as application-cursor sequences while DEC cursor-key mode is enabled.
 - Supports default eight-column tab stops, custom stops (`ESC H`), and clearing stops (`CSI g`, `CSI 3g`).
 - Supports CSI CHT/CBT (`CSI n I` / `CSI n Z`) to move forward or backward between tab stops.
 - Supports DECST8C (`CSI ?5 W`) to restore tab stops every eight columns.

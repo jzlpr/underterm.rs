@@ -12,6 +12,7 @@
 - Added xterm function-key input sequences for F1 through F12.
 - Added xterm modified arrow and navigation key sequences for Shift, Alt, and Ctrl.
 - Added ESC-prefix input for Alt-modified printable characters.
+- Added application-cursor sequences for Home and End keys.
 - Added DEC backarrow mode to choose BS or DEL for Backspace.
 - Added a secondary device-attributes response for `CSI > c` queries.
 - Added tertiary device-attributes (`CSI = c`) with a zeroed DECRPTUI report.
