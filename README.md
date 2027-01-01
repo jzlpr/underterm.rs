@@ -88,6 +88,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports XTPUSHSGR/XTPOPSGR (`CSI # {` / `CSI # }`) with a ten-entry full-style stack.
 - Answers `CSI 13 t` with the window's screen position when the window system exposes it.
 - Supports OSC 52 clipboard writes from terminal applications using base64 encoded text.
+- Answers OSC 52 clipboard read requests with base64 encoded clipboard text.
 - Supports pixel-size window requests with `CSI 4;height;width t`.
 - Answers `CSI 11 t` with normal window state and `CSI 19 t` with screen rows and columns.
 - Supports DECCOLM 80/132-column switching (`CSI ?40 h`, then `CSI ?3 h/l`) and reports both mode states through DECRQM.

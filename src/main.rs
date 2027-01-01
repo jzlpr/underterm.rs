@@ -59,6 +59,29 @@ fn decode_base64(input: &[u8]) -> Option<Vec<u8>> {
     Some(output)
 }
 
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut output = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let first = chunk[0];
+        let second = chunk.get(1).copied();
+        let third = chunk.get(2).copied();
+        output.push(TABLE[usize::from(first >> 2)] as char);
+        output.push(TABLE[usize::from(((first & 0x03) << 4) | second.unwrap_or(0) >> 4)] as char);
+        output.push(match second {
+            Some(value) => {
+                TABLE[usize::from(((value & 0x0f) << 2) | third.unwrap_or(0) >> 6)] as char
+            }
+            None => '=',
+        });
+        output.push(match third {
+            Some(value) => TABLE[usize::from(value & 0x3f)] as char,
+            None => '=',
+        });
+    }
+    output
+}
+
 struct WindowResources {
     surface: softbuffer::Surface<Arc<Window>, Arc<Window>>,
     _context: softbuffer::Context<Arc<Window>>,
@@ -677,6 +700,26 @@ fn main() -> Result<()> {
                                 clipboard.set_text(String::from_utf8_lossy(&bytes).into_owned())
                         {
                             eprintln!("underterm.rs: could not set clipboard: {error}");
+                        }
+                    }
+                    for selection in terminal.drain_clipboard_query_requests() {
+                        let text = clipboard
+                            .as_mut()
+                            .and_then(|clipboard| match clipboard.get_text() {
+                                Ok(text) => Some(text),
+                                Err(error) => {
+                                    eprintln!("underterm.rs: could not read clipboard: {error}");
+                                    None
+                                }
+                            })
+                            .unwrap_or_default();
+                        let selection = String::from_utf8_lossy(&selection);
+                        let response = format!(
+                            "\x1b]52;{selection};{}\x1b\\",
+                            encode_base64(text.as_bytes())
+                        );
+                        if let Err(error) = shell.write(response.as_bytes()) {
+                            eprintln!("underterm.rs: could not answer clipboard query: {error}");
                         }
                     }
                     if terminal.take_bell() {
