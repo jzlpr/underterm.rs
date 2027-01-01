@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0
+
+### Added
+
+- Implemented local echo for ANSI Send/Receive Mode (`CSI 12 l`) for printable key input, Enter, Backspace, Tab, and pasted text.
+- Connected DECLL Num Lock, Caps Lock, and Scroll Lock state to named physical XKB indicators on X11.
+- Added DECIC/DECDC column insertion and deletion across the active vertical scrolling region.
+- Added ECMA-48 horizontal left and right scrolling (`CSI Pn SP @` / `CSI Pn SP A`).
+- Added DECSACE stream and rectangular attribute extents for DECCARA/DECRARA, including DECRQSS reporting.
+
 ## 0.8.0
 
 ### Added

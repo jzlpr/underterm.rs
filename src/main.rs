@@ -20,8 +20,121 @@ use winit::event::{ElementState, Event, MouseButton, MouseScrollDelta, WindowEve
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{UserAttentionType, Window, WindowId};
+use x11rb::protocol::xkb::{
+    BoolCtrl, ConnectionExt as _, ID, IMFlag, IMGroupsWhich, IMModsWhich, LedClass, SetOfGroups,
+    VMod,
+};
+use x11rb::protocol::xproto::{ConnectionExt as _, ModMask};
+use x11rb::rust_connection::RustConnection;
 
 const SYNCHRONIZED_OUTPUT_TIMEOUT: Duration = Duration::from_millis(120);
+
+struct KeyboardLedController {
+    connection: Option<RustConnection>,
+    atoms: [u32; 3],
+    last_state: Option<u8>,
+}
+
+impl KeyboardLedController {
+    fn new() -> Self {
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_none() {
+            return Self {
+                connection: None,
+                atoms: [0; 3],
+                last_state: None,
+            };
+        }
+        let Ok((connection, _)) = x11rb::connect(None) else {
+            return Self {
+                connection: None,
+                atoms: [0; 3],
+                last_state: None,
+            };
+        };
+        let Ok(cookie) = connection.xkb_use_extension(1, 0) else {
+            return Self {
+                connection: None,
+                atoms: [0; 3],
+                last_state: None,
+            };
+        };
+        let Ok(reply) = cookie.reply() else {
+            return Self {
+                connection: None,
+                atoms: [0; 3],
+                last_state: None,
+            };
+        };
+        if !reply.supported {
+            return Self {
+                connection: None,
+                atoms: [0; 3],
+                last_state: None,
+            };
+        }
+        let names = [b"Num Lock".as_slice(), b"Caps Lock", b"Scroll Lock"];
+        let mut atoms = [0; 3];
+        for (index, name) in names.into_iter().enumerate() {
+            let Ok(cookie) = connection.intern_atom(false, name) else {
+                return Self {
+                    connection: None,
+                    atoms: [0; 3],
+                    last_state: None,
+                };
+            };
+            let Ok(reply) = cookie.reply() else {
+                return Self {
+                    connection: None,
+                    atoms: [0; 3],
+                    last_state: None,
+                };
+            };
+            atoms[index] = reply.atom;
+        }
+        Self {
+            connection: Some(connection),
+            atoms,
+            last_state: None,
+        }
+    }
+
+    fn set_state(&mut self, state: u8) {
+        if self.last_state == Some(state) {
+            return;
+        }
+        let Some(connection) = &self.connection else {
+            return;
+        };
+        for (index, atom) in self.atoms.iter().copied().enumerate() {
+            if atom == 0 {
+                continue;
+            }
+            let Ok(cookie) = connection.xkb_set_named_indicator(
+                ID::USE_CORE_KBD.into(),
+                LedClass::KBD_FEEDBACK_CLASS,
+                ID::USE_CORE_KBD,
+                atom,
+                true,
+                state & (1 << index) != 0,
+                false,
+                false,
+                IMFlag::default(),
+                IMGroupsWhich::default(),
+                SetOfGroups::default(),
+                IMModsWhich::default(),
+                ModMask::default(),
+                VMod::default(),
+                BoolCtrl::default(),
+            ) else {
+                continue;
+            };
+            if let Err(error) = cookie.check() {
+                eprintln!("underterm.rs: could not set keyboard LED: {error}");
+            }
+        }
+        self.last_state = Some(state);
+    }
+}
 
 fn decode_base64(input: &[u8]) -> Option<Vec<u8>> {
     let mut output = Vec::with_capacity(input.len() * 3 / 4);
@@ -151,6 +264,7 @@ fn main() -> Result<()> {
     );
     let (window_width, window_height) = renderer.window_size(settings.columns, settings.rows);
     let mut terminal = Terminal::new(settings.rows, settings.columns, settings.scrollback);
+    let mut keyboard_led_controller = KeyboardLedController::new();
     terminal.set_cursor_shape(settings.cursor_shape);
     terminal.set_pixel_size(window_width, window_height);
     terminal.set_cell_size(renderer.cell_size().0, renderer.cell_size().1);
@@ -570,6 +684,10 @@ fn main() -> Result<()> {
                                         {
                                             match clipboard.get_text() {
                                                 Ok(text) => {
+                                                    if !terminal.send_receive_mode() {
+                                                        terminal.local_echo_text(&text);
+                                                        window.request_redraw();
+                                                    }
                                                     if let Err(error) =
                                                         shell.write(&terminal.paste_bytes(&text))
                                                     {
@@ -615,6 +733,32 @@ fn main() -> Result<()> {
                             {
                                 if let Err(error) = shell.write(&bytes) {
                                     eprintln!("underterm.rs: could not write to PTY: {error}");
+                                }
+                                if !terminal.send_receive_mode() {
+                                    match &event.logical_key {
+                                        Key::Named(NamedKey::Enter) => {
+                                            terminal.local_echo_text("\n");
+                                            window.request_redraw();
+                                        }
+                                        Key::Named(NamedKey::Backspace) => {
+                                            terminal.local_echo_text("\x08");
+                                            window.request_redraw();
+                                        }
+                                        Key::Named(NamedKey::Tab) => {
+                                            terminal.local_echo_text("\t");
+                                            window.request_redraw();
+                                        }
+                                        _ if !modifiers.control_key()
+                                            && !modifiers.alt_key()
+                                            && !modifiers.super_key() =>
+                                        {
+                                            if let Some(text) = event.text.as_deref() {
+                                                terminal.local_echo_text(text);
+                                                window.request_redraw();
+                                            }
+                                        }
+                                        _ => {}
+                                    }
                                 }
                             }
                         }
@@ -717,6 +861,9 @@ fn main() -> Result<()> {
                     while let Some(bytes) = shell.try_read() {
                         terminal.feed(&bytes);
                         changed = true;
+                    }
+                    if terminal.keyboard_leds_set() {
+                        keyboard_led_controller.set_state(terminal.keyboard_leds());
                     }
                     for encoded in terminal.drain_clipboard_set_requests() {
                         if let Some(bytes) = decode_base64(&encoded)
