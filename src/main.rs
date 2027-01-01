@@ -203,11 +203,14 @@ fn main() -> Result<()> {
                                     button,
                                     row,
                                     column,
+                                    pointer_position.0.max(0.0) as usize,
+                                    pointer_position.1.max(0.0) as usize,
                                     modifiers,
                                     false,
                                     terminal.sgr_mouse_mode(),
                                     terminal.utf8_mouse_mode(),
                                     terminal.urxvt_mouse_mode(),
+                                    terminal.pixel_mouse_mode(),
                                 );
                                 if let Err(error) = shell.write(&bytes) {
                                     eprintln!(
@@ -243,11 +246,14 @@ fn main() -> Result<()> {
                                     code,
                                     row,
                                     column,
+                                    position.x.max(0.0) as usize,
+                                    position.y.max(0.0) as usize,
                                     modifiers,
                                     false,
                                     terminal.sgr_mouse_mode(),
                                     terminal.utf8_mouse_mode(),
                                     terminal.urxvt_mouse_mode(),
+                                    terminal.pixel_mouse_mode(),
                                 );
                                 if let Err(error) = shell.write(&bytes) {
                                     eprintln!(
@@ -322,11 +328,14 @@ fn main() -> Result<()> {
                                     code,
                                     row,
                                     column,
+                                    pointer_position.0.max(0.0) as usize,
+                                    pointer_position.1.max(0.0) as usize,
                                     modifiers,
                                     state == ElementState::Released,
                                     terminal.sgr_mouse_mode(),
                                     terminal.utf8_mouse_mode(),
                                     terminal.urxvt_mouse_mode(),
+                                    terminal.pixel_mouse_mode(),
                                 );
                                 if let Err(error) = shell.write(&bytes) {
                                     eprintln!(
@@ -911,11 +920,14 @@ fn mouse_report(
     button: u8,
     row: usize,
     column: usize,
+    pixel_x: usize,
+    pixel_y: usize,
     modifiers: ModifiersState,
     release: bool,
     sgr: bool,
     utf8: bool,
     urxvt: bool,
+    pixel: bool,
 ) -> Vec<u8> {
     let mut code = if release && !sgr { 3 } else { button };
     if modifiers.shift_key() {
@@ -927,9 +939,14 @@ fn mouse_report(
     if modifiers.control_key() {
         code |= 16;
     }
-    if sgr {
+    if sgr || pixel {
         let terminator = if release { 'm' } else { 'M' };
-        format!("\x1b[<{code};{};{}{terminator}", column + 1, row + 1).into_bytes()
+        let (x, y) = if pixel {
+            (pixel_x + 1, pixel_y + 1)
+        } else {
+            (column + 1, row + 1)
+        };
+        format!("\x1b[<{code};{x};{y}{terminator}").into_bytes()
     } else if urxvt {
         format!("\x1b[{};{};{}M", code + 32, column + 1, row + 1).into_bytes()
     } else {

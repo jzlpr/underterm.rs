@@ -18,6 +18,7 @@
 - Added DEC reverse-wrap mode `CSI ?45 h` / `CSI ?45 l`.
 - Added UTF-8 extended mouse coordinates through DEC mode `?1005`.
 - Added urxvt decimal CSI mouse reports through DEC mode `?1015`.
+- Added SGR pixel-coordinate mouse reports through DEC mode `?1016`.
 - Added DECCOLM 80/132-column switching gated by DEC mode `?40`.
 - Added X10 mouse tracking mode `CSI ?9 h` / `CSI ?9 l` for button-press reports.
 - Added xterm alternate-scroll mode `CSI ?1007 h` / `CSI ?1007 l` for alternate-screen wheel input.
