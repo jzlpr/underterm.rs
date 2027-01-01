@@ -127,6 +127,7 @@ pub struct Terminal {
     cursor_row: usize,
     cursor_column: usize,
     saved_cursor: (usize, usize),
+    saved_attributes: Attributes,
     last_printed_character: Option<char>,
     tab_stops: Vec<bool>,
     attributes: Attributes,
@@ -172,6 +173,7 @@ impl Terminal {
             cursor_row: 0,
             cursor_column: 0,
             saved_cursor: (0, 0),
+            saved_attributes: Attributes::default(),
             last_printed_character: None,
             tab_stops: (0..columns)
                 .map(|column| column > 0 && column % 8 == 0)
@@ -1350,10 +1352,14 @@ impl Perform for Terminal {
                     _ => CursorShape::Underline,
                 };
             }
-            's' => self.saved_cursor = (self.cursor_row, self.cursor_column),
+            's' => {
+                self.saved_cursor = (self.cursor_row, self.cursor_column);
+                self.saved_attributes = self.attributes;
+            }
             'u' => {
                 self.cursor_row = self.saved_cursor.0.min(self.rows - 1);
                 self.cursor_column = self.saved_cursor.1.min(self.columns - 1);
+                self.attributes = self.saved_attributes;
             }
             'n' => match (intermediates.contains(&b'?'), values.first().copied()) {
                 (false, Some(5)) => self.responses.push(b"\x1b[0n".to_vec()),
@@ -1417,10 +1423,14 @@ impl Perform for Terminal {
 
     fn esc_dispatch(&mut self, _intermediates: &[u8], _ignore: bool, byte: u8) {
         match byte {
-            b'7' => self.saved_cursor = (self.cursor_row, self.cursor_column),
+            b'7' => {
+                self.saved_cursor = (self.cursor_row, self.cursor_column);
+                self.saved_attributes = self.attributes;
+            }
             b'8' => {
                 self.cursor_row = self.saved_cursor.0.min(self.rows - 1);
                 self.cursor_column = self.saved_cursor.1.min(self.columns - 1);
+                self.attributes = self.saved_attributes;
             }
             b'D' => self.line_feed(),
             b'E' => {
