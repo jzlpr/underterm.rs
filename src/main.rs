@@ -596,6 +596,10 @@ fn main() -> Result<()> {
                         terminal.feed(&bytes);
                         changed = true;
                     }
+                    if let Some((rows, columns)) = terminal.take_window_resize_request() {
+                        let (width, height) = renderer.window_size(columns, rows);
+                        let _ = window.request_inner_size(PhysicalSize::new(width, height));
+                    }
                     for response in terminal.drain_responses() {
                         if let Err(error) = shell.write(&response) {
                             eprintln!("underterm.rs: could not answer terminal query: {error}");

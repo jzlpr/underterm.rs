@@ -180,6 +180,7 @@ pub struct Terminal {
     pub cursor_visible: bool,
     pub title: Option<String>,
     title_stack: Vec<Option<String>>,
+    window_resize_request: Option<(usize, usize)>,
 }
 
 impl Terminal {
@@ -239,6 +240,7 @@ impl Terminal {
             cursor_visible: true,
             title: None,
             title_stack: Vec::new(),
+            window_resize_request: None,
         }
     }
 
@@ -698,6 +700,10 @@ impl Terminal {
 
     pub fn drain_responses(&mut self) -> Vec<Vec<u8>> {
         std::mem::take(&mut self.responses)
+    }
+
+    pub fn take_window_resize_request(&mut self) -> Option<(usize, usize)> {
+        self.window_resize_request.take()
     }
 
     pub fn resize(&mut self, rows: usize, columns: usize) {
@@ -1670,6 +1676,11 @@ impl Perform for Terminal {
                 ),
                 _ => {}
             },
+            't' if values.first().copied() == Some(8) && values.len() >= 3 => {
+                let rows = values[1].clamp(5, 200);
+                let columns = values[2].clamp(20, 512);
+                self.window_resize_request = Some((usize::from(rows), usize::from(columns)));
+            }
             't' if values.first().copied() == Some(18) => self
                 .responses
                 .push(format!("\x1b[8;{};{}t", self.rows, self.columns).into_bytes()),
