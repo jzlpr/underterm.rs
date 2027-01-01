@@ -59,6 +59,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports CSI CHT/CBT (`CSI n I` / `CSI n Z`) to move forward or backward between tab stops.
 - Supports DECST8C (`CSI ?5 W`) to restore tab stops every eight columns.
 - Supports program-controlled terminal window resizing with `CSI 8;rows;columns t`.
+- Requests window-manager attention when the terminal receives BEL (`\x07`).
 - Answers device status and cursor-position reports (`CSI 5n`, `CSI 6n`, and DEC-private `CSI ?6n`).
 - Answers `CSI 18 t` with the current terminal grid size in rows and columns.
 - Answers `CSI 14 t` and `CSI 16 t` with window and cell dimensions in pixels.
