@@ -150,6 +150,7 @@ pub struct Terminal {
     reverse_video: bool,
     auto_wrap: bool,
     insert_mode: bool,
+    newline_mode: bool,
     cursor_blink_phase: bool,
     text_blink_phase: bool,
     cursor_shape: CursorShape,
@@ -201,6 +202,7 @@ impl Terminal {
             reverse_video: false,
             auto_wrap: true,
             insert_mode: false,
+            newline_mode: false,
             cursor_blink_phase: true,
             text_blink_phase: true,
             cursor_shape: CursorShape::default(),
@@ -1054,6 +1056,7 @@ impl Terminal {
         self.reverse_video = false;
         self.auto_wrap = true;
         self.insert_mode = false;
+        self.newline_mode = false;
         self.origin_mode = false;
         self.scroll_top = 0;
         self.scroll_bottom = self.rows - 1;
@@ -1319,7 +1322,12 @@ impl Perform for Terminal {
             b'\t' => {
                 self.tab_forward();
             }
-            b'\n' | b'\x0b' | b'\x0c' => self.line_feed(),
+            b'\n' | b'\x0b' | b'\x0c' => {
+                self.line_feed();
+                if self.newline_mode {
+                    self.cursor_column = 0;
+                }
+            }
             b'\r' => self.cursor_column = 0,
             _ => {}
         }
@@ -1559,6 +1567,9 @@ impl Perform for Terminal {
             'h' | 'l' => {
                 if values.contains(&4) {
                     self.insert_mode = action == 'h';
+                }
+                if values.contains(&20) {
+                    self.newline_mode = action == 'h';
                 }
             }
             _ => {}
