@@ -178,6 +178,7 @@ pub struct Terminal {
     reverse_video: bool,
     auto_wrap: bool,
     reverse_wrap: bool,
+    wrap_pending: bool,
     insert_mode: bool,
     newline_mode: bool,
     cursor_blink_phase: bool,
@@ -250,6 +251,7 @@ impl Terminal {
             reverse_video: false,
             auto_wrap: true,
             reverse_wrap: false,
+            wrap_pending: false,
             insert_mode: false,
             newline_mode: false,
             cursor_blink_phase: true,
@@ -1069,14 +1071,37 @@ impl Terminal {
     }
 
     fn put_character(&mut self, character: char) {
-        let width = UnicodeWidthChar::width(character).unwrap_or(1).max(1);
-        if self.cursor_column + width > self.columns {
+        let left = if self.left_right_margin_mode {
+            self.left_margin
+        } else {
+            0
+        };
+        let right = if self.left_right_margin_mode {
+            self.right_margin
+        } else {
+            self.columns - 1
+        };
+        let width = UnicodeWidthChar::width(character)
+            .unwrap_or(1)
+            .max(1)
+            .min(right - left + 1);
+        if self.wrap_pending {
             if self.auto_wrap {
                 self.line_wrapped[self.cursor_row] = true;
                 self.line_feed();
-                self.cursor_column = 0;
+                self.cursor_column = left;
             } else {
-                self.cursor_column = self.columns.saturating_sub(width);
+                self.cursor_column = right;
+            }
+            self.wrap_pending = false;
+        }
+        if self.cursor_column + width > right + 1 {
+            if self.auto_wrap {
+                self.line_wrapped[self.cursor_row] = true;
+                self.line_feed();
+                self.cursor_column = left;
+            } else {
+                self.cursor_column = right + 1 - width;
             }
         }
         let cell = Cell {
@@ -1103,10 +1128,15 @@ impl Terminal {
             self.insert_characters(width);
         }
         self.lines[self.cursor_row][self.cursor_column] = cell;
-        if width == 2 && self.cursor_column + 1 < self.columns {
+        if width == 2 && self.cursor_column + 1 <= right && self.cursor_column + 1 < self.columns {
             self.lines[self.cursor_row][self.cursor_column + 1] = self.blank_cell();
         }
-        self.cursor_column = (self.cursor_column + width).min(self.columns - 1);
+        if self.cursor_column + width > right {
+            self.cursor_column = right;
+            self.wrap_pending = self.auto_wrap;
+        } else {
+            self.cursor_column += width;
+        }
     }
 
     fn line_feed(&mut self) {
@@ -1187,6 +1217,7 @@ impl Terminal {
         self.reverse_video = false;
         self.auto_wrap = true;
         self.reverse_wrap = false;
+        self.wrap_pending = false;
         self.insert_mode = false;
         self.newline_mode = false;
         self.origin_mode = false;
@@ -1498,6 +1529,9 @@ impl Perform for Terminal {
     }
 
     fn execute(&mut self, byte: u8) {
+        if byte != b'\x07' {
+            self.wrap_pending = false;
+        }
         match byte {
             b'\x07' => self.bell_pending = true,
             b'\x08' => {
@@ -1526,6 +1560,7 @@ impl Perform for Terminal {
     }
 
     fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], _ignore: bool, action: char) {
+        self.wrap_pending = false;
         let values: Vec<u16> = params
             .iter()
             .map(|part| part.first().copied().unwrap_or(0))
@@ -1956,6 +1991,7 @@ impl Perform for Terminal {
     }
 
     fn esc_dispatch(&mut self, intermediates: &[u8], _ignore: bool, byte: u8) {
+        self.wrap_pending = false;
         match byte {
             b'7' => {
                 self.saved_cursor = (self.cursor_row, self.cursor_column);
