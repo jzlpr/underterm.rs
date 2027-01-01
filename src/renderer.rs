@@ -1,4 +1,4 @@
-use crate::terminal::{CursorShape, Terminal};
+use crate::terminal::{CursorShape, LineMode, Terminal};
 use anyhow::{Result, anyhow};
 use fontdb::{Database, Family, Query, Stretch, Style, Weight};
 use fontdue::{Font, FontSettings, Metrics};
@@ -135,6 +135,25 @@ impl Renderer {
             self.background
         });
         for row in 0..terminal.rows() {
+            let line_mode = terminal.line_mode(row);
+            let scale_x = if line_mode == LineMode::SingleWidth {
+                1
+            } else {
+                2
+            };
+            let scale_y = if matches!(
+                line_mode,
+                LineMode::DoubleHeightTop | LineMode::DoubleHeightBottom
+            ) {
+                2
+            } else {
+                1
+            };
+            let vertical_offset = if line_mode == LineMode::DoubleHeightBottom {
+                self.cell_height
+            } else {
+                0
+            };
             for column in 0..terminal.columns() {
                 let cell = terminal.cell(row, column);
                 let cell_foreground = if cell.foreground == DEFAULT_FG {
@@ -168,7 +187,7 @@ impl Renderer {
                     foreground = 0x0011_1318;
                     background = 0x0098_c379;
                 }
-                let left = PADDING + column * self.cell_width;
+                let left = PADDING + column * self.cell_width * scale_x;
                 let top = PADDING + row * self.cell_height;
                 let text_visible = !cell.blink || terminal.text_blink_phase();
                 fill_rect(
@@ -177,12 +196,12 @@ impl Renderer {
                     height,
                     left,
                     top,
-                    self.cell_width,
+                    self.cell_width * scale_x,
                     self.cell_height,
                     background,
                 );
                 if cell.character != ' ' && !cell.concealed && text_visible {
-                    self.draw_glyph(
+                    self.draw_glyph_scaled(
                         pixels,
                         width,
                         height,
@@ -192,6 +211,9 @@ impl Renderer {
                         foreground,
                         cell.bold,
                         cell.italic,
+                        scale_x,
+                        scale_y,
+                        vertical_offset,
                     );
                 }
                 let underline_style = if cell.underline_style > 0 {
@@ -363,7 +385,26 @@ impl Renderer {
         }
         if terminal.cursor_is_visible() {
             let (row, column) = terminal.cursor();
-            let left = PADDING + column * self.cell_width;
+            let line_mode = terminal.line_mode(row);
+            let scale_x = if line_mode == LineMode::SingleWidth {
+                1
+            } else {
+                2
+            };
+            let scale_y = if matches!(
+                line_mode,
+                LineMode::DoubleHeightTop | LineMode::DoubleHeightBottom
+            ) {
+                2
+            } else {
+                1
+            };
+            let vertical_offset = if line_mode == LineMode::DoubleHeightBottom {
+                self.cell_height
+            } else {
+                0
+            };
+            let left = PADDING + column * self.cell_width * scale_x;
             let top = PADDING + row * self.cell_height;
             let cursor_color = self.cursor_color;
             match terminal.cursor_shape() {
@@ -374,7 +415,7 @@ impl Renderer {
                         height,
                         left,
                         top,
-                        self.cell_width,
+                        self.cell_width * scale_x,
                         self.cell_height,
                         cursor_color,
                     );
@@ -400,7 +441,7 @@ impl Renderer {
                             std::mem::swap(&mut glyph_foreground, &mut glyph_background);
                         }
                         let glyph_color = glyph_background;
-                        self.draw_glyph(
+                        self.draw_glyph_scaled(
                             pixels,
                             width,
                             height,
@@ -410,6 +451,9 @@ impl Renderer {
                             glyph_color,
                             cell.bold,
                             cell.italic,
+                            scale_x,
+                            scale_y,
+                            vertical_offset,
                         );
                     }
                 }
@@ -419,7 +463,7 @@ impl Renderer {
                     height,
                     left,
                     top + self.cell_height.saturating_sub(2),
-                    self.cell_width,
+                    self.cell_width * scale_x,
                     2,
                     cursor_color,
                 ),
@@ -480,13 +524,35 @@ impl Renderer {
         bold: bool,
         italic: bool,
     ) {
+        self.draw_glyph_scaled(
+            pixels, width, height, character, left, top, color, bold, italic, 1, 1, 0,
+        );
+    }
+
+    fn draw_glyph_scaled(
+        &mut self,
+        pixels: &mut [u32],
+        width: usize,
+        height: usize,
+        character: char,
+        left: usize,
+        top: usize,
+        color: u32,
+        bold: bool,
+        italic: bool,
+        scale_x: usize,
+        scale_y: usize,
+        vertical_offset: usize,
+    ) {
         let (metrics, bitmap) = self
             .glyphs
             .entry(character)
             .or_insert_with(|| self.font.rasterize(character, self.font_size));
-        let draw_left = left as isize + metrics.xmin as isize;
-        let draw_top =
-            top as isize + self.baseline as isize - metrics.ymin as isize - metrics.height as isize;
+        let draw_left = left as isize + metrics.xmin as isize * scale_x as isize;
+        let draw_top = top as isize
+            + (self.baseline as isize - metrics.ymin as isize - metrics.height as isize)
+                * scale_y as isize
+            - vertical_offset as isize;
         for y in 0..metrics.height {
             let shear = if italic {
                 (metrics.height.saturating_sub(y + 1) / 5) as isize
@@ -498,19 +564,36 @@ impl Renderer {
                 if alpha == 0 {
                     continue;
                 }
-                let px = draw_left + x as isize + shear;
-                let py = draw_top + y as isize;
-                if px >= 0 && py >= 0 && (px as usize) < width && (py as usize) < height {
-                    blend_pixel(pixels, width, px as usize, py as usize, color, alpha);
-                    if bold && (px as usize + 1) < width {
-                        blend_pixel(
-                            pixels,
-                            width,
-                            px as usize + 1,
-                            py as usize,
-                            color,
-                            alpha / 2,
-                        );
+                let px = draw_left + (x as isize + shear) * scale_x as isize;
+                let py = draw_top + y as isize * scale_y as isize;
+                for dy in 0..scale_y {
+                    for dx in 0..scale_x {
+                        let scaled_x = px + dx as isize;
+                        let scaled_y = py + dy as isize;
+                        if scaled_x >= 0
+                            && scaled_y >= 0
+                            && (scaled_x as usize) < width
+                            && (scaled_y as usize) < height
+                        {
+                            blend_pixel(
+                                pixels,
+                                width,
+                                scaled_x as usize,
+                                scaled_y as usize,
+                                color,
+                                alpha,
+                            );
+                            if bold && (scaled_x as usize + scale_x) < width {
+                                blend_pixel(
+                                    pixels,
+                                    width,
+                                    scaled_x as usize + scale_x,
+                                    scaled_y as usize,
+                                    color,
+                                    alpha / 2,
+                                );
+                            }
+                        }
                     }
                 }
             }

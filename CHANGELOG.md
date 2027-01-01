@@ -17,6 +17,7 @@
 - Added xterm `modifyOtherKeys` modes and key encoding for modified characters and control keys.
 - Added G2/G3 charset designation, locking shifts, and single shifts.
 - Added raw 8-bit C1 control input and S7C1T/S8C1T response encoding.
+- Added DEC double-height and double-width line attributes (`ESC # 3`–`6`).
 - Accepted `font_family` as an alias for the documented `font-family` config setting.
 
 ## 0.2.0
