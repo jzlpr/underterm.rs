@@ -118,9 +118,12 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Accepts raw 8-bit C1 controls and selects 7-bit or 8-bit C1 reply encoding with S7C1T (`ESC SP F`) and S8C1T (`ESC SP G`).
 - Supports DECSCL (`CSI Pl;Pc "p`) to select VT100–VT500 conformance level, reset terminal modes, and choose 7-bit or 8-bit C1 response encoding. DECRQSS (`DCS $ q "p ST`) reports the active setting.
 - Supports ANSI Keyboard Action Mode (`CSI 2 h/l`) to suppress or resume keyboard input to the PTY.
-- Tracks ANSI Send/Receive Mode (`CSI 12 h/l`) and reports it through DECRQM (`CSI Ps $ p`); local echo remains controlled by the PTY line discipline.
+- Implements ANSI Send/Receive Mode (`CSI 12 h/l`): in reset/local-echo mode, printable keys, Enter, Backspace, Tab, and pasted text are echoed in the terminal; the mode is reported through DECRQM (`CSI Ps $ p`).
 - Answers DECREQTPARM (`CSI 0x` / `CSI 1x`) with the terminal's fixed 8-bit, no-parity, 38.4 kbaud parameter report.
-- Tracks DECLL (`CSI Ps q`) state for Num Lock, Caps Lock, and Scroll Lock; physical keyboard LEDs are not controlled by the window backend.
+- Implements DECLL (`CSI Ps q`) for Num Lock, Caps Lock, and Scroll Lock. X11 applies named indicator states to the core keyboard through XKB; Wayland records the terminal LED state because the compositor owns physical keyboard LEDs.
+- Supports DECIC/DECDC (`CSI Pn ' }` / `CSI Pn ' ~`) to insert or delete columns throughout the active vertical scrolling region.
+- Supports ECMA-48 horizontal shifts (`CSI Pn SP @` / `CSI Pn SP A`) to shift the active scrolling region left or right.
+- Supports DECSACE (`CSI Ps * x`) to choose stream or rectangular extents for DECCARA and DECRARA; DECRQSS reports the selected extent.
 - Supports DEC double-height top/bottom and double-width line attributes (`ESC # 3` through `ESC # 6`). Rows keep their DEC line attributes during width reflow.
 - Answers DECID (`ESC Z`) with a primary device-attributes response.
 - Saves and restores supported DEC private modes with `CSI ? Ps s` and `CSI ? Ps r`.

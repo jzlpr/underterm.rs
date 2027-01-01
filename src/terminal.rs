@@ -219,6 +219,8 @@ pub struct Terminal {
     keyboard_action_mode: bool,
     send_receive_mode: bool,
     keyboard_leds: u8,
+    keyboard_leds_set: bool,
+    attribute_change_extent: u8,
     newline_mode: bool,
     cursor_blink_phase: bool,
     text_blink_phase: bool,
@@ -316,6 +318,8 @@ impl Terminal {
             keyboard_action_mode: false,
             send_receive_mode: true,
             keyboard_leds: 0,
+            keyboard_leds_set: false,
+            attribute_change_extent: 0,
             newline_mode: false,
             cursor_blink_phase: true,
             text_blink_phase: true,
@@ -502,9 +506,16 @@ impl Terminal {
         self.keyboard_action_mode
     }
 
-    #[allow(dead_code)]
+    pub fn send_receive_mode(&self) -> bool {
+        self.send_receive_mode
+    }
+
     pub fn keyboard_leds(&self) -> u8 {
         self.keyboard_leds
+    }
+
+    pub fn keyboard_leds_set(&self) -> bool {
+        self.keyboard_leds_set
     }
 
     pub fn kitty_keyboard_flags(&self) -> u8 {
@@ -1430,6 +1441,7 @@ impl Terminal {
     }
 
     fn soft_reset(&mut self) {
+        let clear_keyboard_leds = self.keyboard_leds_set && self.keyboard_leds != 0;
         self.cursor_row = 0;
         self.cursor_column = 0;
         self.saved_cursor = (0, 0);
@@ -1473,6 +1485,8 @@ impl Terminal {
         self.keyboard_action_mode = false;
         self.send_receive_mode = true;
         self.keyboard_leds = 0;
+        self.keyboard_leds_set = clear_keyboard_leds;
+        self.attribute_change_extent = 0;
         self.newline_mode = false;
         self.origin_mode = false;
         self.left_right_margin_mode = false;
@@ -1688,6 +1702,143 @@ impl Terminal {
         let end = self.cursor_column.saturating_add(count).min(self.columns);
         let blank = self.blank_cell();
         self.lines[self.cursor_row][self.cursor_column..end].fill(blank);
+    }
+
+    fn insert_columns(&mut self, count: usize) {
+        if self.cursor_row < self.scroll_top || self.cursor_row > self.scroll_bottom {
+            return;
+        }
+        let left = if self.left_right_margin_mode {
+            self.left_margin
+        } else {
+            0
+        };
+        let right = if self.left_right_margin_mode {
+            self.right_margin
+        } else {
+            self.columns - 1
+        };
+        if self.cursor_column < left || self.cursor_column > right {
+            return;
+        }
+        let count = count.min(right - self.cursor_column + 1);
+        let blank = Cell::default();
+        for row in self.scroll_top..=self.scroll_bottom {
+            let line = &mut self.lines[row];
+            line.copy_within(
+                self.cursor_column..right + 1 - count,
+                self.cursor_column + count,
+            );
+            line[self.cursor_column..self.cursor_column + count].fill(blank);
+        }
+        self.selection = None;
+    }
+
+    fn delete_columns(&mut self, count: usize) {
+        if self.cursor_row < self.scroll_top || self.cursor_row > self.scroll_bottom {
+            return;
+        }
+        let left = if self.left_right_margin_mode {
+            self.left_margin
+        } else {
+            0
+        };
+        let right = if self.left_right_margin_mode {
+            self.right_margin
+        } else {
+            self.columns - 1
+        };
+        if self.cursor_column < left || self.cursor_column > right {
+            return;
+        }
+        let count = count.min(right - self.cursor_column + 1);
+        let blank = Cell::default();
+        for row in self.scroll_top..=self.scroll_bottom {
+            let line = &mut self.lines[row];
+            line.copy_within(self.cursor_column + count..right + 1, self.cursor_column);
+            line[right + 1 - count..=right].fill(blank);
+        }
+        self.selection = None;
+    }
+
+    fn shift_columns(&mut self, count: usize, rightward: bool) {
+        let left = if self.left_right_margin_mode {
+            self.left_margin
+        } else {
+            0
+        };
+        let right = if self.left_right_margin_mode {
+            self.right_margin
+        } else {
+            self.columns - 1
+        };
+        let width = right - left + 1;
+        let count = count.min(width);
+        let blank = Cell::default();
+        for row in self.scroll_top..=self.scroll_bottom {
+            let line = &mut self.lines[row];
+            if rightward {
+                line.copy_within(left..right + 1 - count, left + count);
+                line[left..left + count].fill(blank);
+            } else {
+                line.copy_within(left + count..right + 1, left);
+                line[right + 1 - count..=right].fill(blank);
+            }
+        }
+        self.selection = None;
+    }
+
+    fn attribute_change_positions(
+        &self,
+        top: usize,
+        left: usize,
+        bottom: usize,
+        right: usize,
+    ) -> Vec<(usize, usize)> {
+        let top = top.min(self.rows - 1);
+        let bottom = bottom.min(self.rows - 1);
+        let left = left.min(self.columns - 1);
+        let right = right.min(self.columns - 1);
+        if self.attribute_change_extent == 2 {
+            return (top..=bottom)
+                .flat_map(|row| (left..=right).map(move |column| (row, column)))
+                .collect();
+        }
+        if top == bottom {
+            return (left..=right).map(|column| (top, column)).collect();
+        }
+        (left..self.columns)
+            .map(|column| (top, column))
+            .chain(((top + 1)..bottom).flat_map(|row| (0..self.columns).map(move |c| (row, c))))
+            .chain((0..=right).map(|column| (bottom, column)))
+            .collect()
+    }
+
+    pub fn local_echo_text(&mut self, text: &str) {
+        for character in text.chars() {
+            match character {
+                '\r' => self.execute(b'\r'),
+                '\n' => {
+                    self.execute(b'\r');
+                    self.line_feed();
+                }
+                '\t' => self.execute(b'\t'),
+                '\x08' => self.local_echo_backspace(),
+                character if !character.is_control() => self.print(character),
+                _ => {}
+            }
+        }
+    }
+
+    fn local_echo_backspace(&mut self) {
+        if self.cursor_column == 0 {
+            return;
+        }
+        self.cursor_column -= 1;
+        let blank = self.blank_cell();
+        self.lines[self.cursor_row][self.cursor_column] = blank;
+        self.selection = None;
+        self.wrap_pending = false;
     }
 
     fn insert_lines(&mut self, count: usize) {
@@ -2052,6 +2203,8 @@ impl Perform for Terminal {
                     _ => {}
                 }
             }
+            '@' if intermediates.contains(&b' ') => self.shift_columns(first, false),
+            'A' if intermediates.contains(&b' ') => self.shift_columns(first, true),
             'A' => {
                 let top = if self.origin_mode { self.scroll_top } else { 0 };
                 self.cursor_row = self.cursor_row.saturating_sub(first).max(top);
@@ -2322,14 +2475,13 @@ impl Perform for Terminal {
                 let right = usize::from(values[3].max(1)).saturating_sub(1);
                 if top <= bottom && left <= right && top < self.rows && left < self.columns {
                     let saved_attributes = self.attributes;
-                    for row in top..=bottom.min(self.rows - 1) {
-                        for column in left..=right.min(self.columns - 1) {
-                            let mut cell = self.lines[row][column];
-                            self.attributes = attributes_from_cell(cell);
-                            self.handle_sgr(&values[4..]);
-                            apply_attributes_to_cell(&mut cell, self.attributes);
-                            self.lines[row][column] = cell;
-                        }
+                    let positions = self.attribute_change_positions(top, left, bottom, right);
+                    for (row, column) in positions {
+                        let mut cell = self.lines[row][column];
+                        self.attributes = attributes_from_cell(cell);
+                        self.handle_sgr(&values[4..]);
+                        apply_attributes_to_cell(&mut cell, self.attributes);
+                        self.lines[row][column] = cell;
                     }
                     self.attributes = saved_attributes;
                     self.selection = None;
@@ -2341,28 +2493,27 @@ impl Perform for Terminal {
                 let bottom = usize::from(values[2].max(1)).saturating_sub(1);
                 let right = usize::from(values[3].max(1)).saturating_sub(1);
                 if top <= bottom && left <= right && top < self.rows && left < self.columns {
-                    for row in top..=bottom.min(self.rows - 1) {
-                        for column in left..=right.min(self.columns - 1) {
-                            let cell = &mut self.lines[row][column];
-                            for attribute in &values[4..] {
-                                let reverse_all = *attribute == 0;
-                                if reverse_all || *attribute == 1 {
-                                    cell.bold = !cell.bold;
-                                }
-                                if reverse_all || *attribute == 4 {
-                                    cell.underline = !cell.underline;
-                                    cell.double_underline = false;
-                                    cell.underline_style = u8::from(cell.underline);
-                                }
-                                if reverse_all || *attribute == 5 {
-                                    cell.blink = !cell.blink;
-                                }
-                                if reverse_all || *attribute == 7 {
-                                    cell.inverse = !cell.inverse;
-                                }
-                                if *attribute == 8 {
-                                    cell.concealed = !cell.concealed;
-                                }
+                    let positions = self.attribute_change_positions(top, left, bottom, right);
+                    for (row, column) in positions {
+                        let cell = &mut self.lines[row][column];
+                        for attribute in &values[4..] {
+                            let reverse_all = *attribute == 0;
+                            if reverse_all || *attribute == 1 {
+                                cell.bold = !cell.bold;
+                            }
+                            if reverse_all || *attribute == 4 {
+                                cell.underline = !cell.underline;
+                                cell.double_underline = false;
+                                cell.underline_style = u8::from(cell.underline);
+                            }
+                            if reverse_all || *attribute == 5 {
+                                cell.blink = !cell.blink;
+                            }
+                            if reverse_all || *attribute == 7 {
+                                cell.inverse = !cell.inverse;
+                            }
+                            if *attribute == 8 {
+                                cell.concealed = !cell.concealed;
                             }
                         }
                     }
@@ -2437,6 +2588,14 @@ impl Perform for Terminal {
                         .push(format!("\x1b[{};1;1;128;128;1;0x", request + 2).into_bytes());
                 }
             }
+            'x' if intermediates.contains(&b'*') => {
+                let extent = values.first().copied().unwrap_or(0);
+                if extent <= 2 {
+                    self.attribute_change_extent = extent as u8;
+                }
+            }
+            '}' if intermediates.contains(&b'\'') => self.insert_columns(first),
+            '~' if intermediates.contains(&b'\'') => self.delete_columns(first),
             'I' => {
                 for _ in 0..first {
                     self.tab_forward();
@@ -2492,9 +2651,18 @@ impl Perform for Terminal {
             'q' if intermediates.is_empty() => {
                 for led in &values {
                     match *led {
-                        0 => self.keyboard_leds = 0,
-                        1..=3 => self.keyboard_leds |= 1 << (*led - 1),
-                        21..=23 => self.keyboard_leds &= !(1 << (*led - 21)),
+                        0 => {
+                            self.keyboard_leds = 0;
+                            self.keyboard_leds_set = true;
+                        }
+                        1..=3 => {
+                            self.keyboard_leds |= 1 << (*led - 1);
+                            self.keyboard_leds_set = true;
+                        }
+                        21..=23 => {
+                            self.keyboard_leds &= !(1 << (*led - 21));
+                            self.keyboard_leds_set = true;
+                        }
                         _ => {}
                     }
                 }
@@ -2761,6 +2929,7 @@ impl Perform for Terminal {
         if self.decrqss_active {
             let response = match self.dcs_payload.as_slice() {
                 b"m" => format!("\x1bP1$r{}m\x1b\\", self.sgr_status_string()),
+                b"*x" => format!("\x1bP1$r{}*x\x1b\\", self.attribute_change_extent),
                 b"\"p" => format!(
                     "\x1bP1$r{};{}\"p\x1b\\",
                     self.conformance_level,
