@@ -23,6 +23,7 @@ pub struct Cell {
     pub concealed: bool,
     pub italic: bool,
     pub underline: bool,
+    pub double_underline: bool,
     pub overline: bool,
     pub strikethrough: bool,
     pub inverse: bool,
@@ -66,6 +67,7 @@ impl Default for Cell {
             concealed: false,
             italic: false,
             underline: false,
+            double_underline: false,
             overline: false,
             strikethrough: false,
             inverse: false,
@@ -83,6 +85,7 @@ struct Attributes {
     concealed: bool,
     italic: bool,
     underline: bool,
+    double_underline: bool,
     overline: bool,
     strikethrough: bool,
     inverse: bool,
@@ -98,6 +101,7 @@ impl Default for Attributes {
             concealed: false,
             italic: false,
             underline: false,
+            double_underline: false,
             overline: false,
             strikethrough: false,
             inverse: false,
@@ -825,6 +829,7 @@ impl Terminal {
             concealed: self.attributes.concealed,
             italic: self.attributes.italic,
             underline: self.attributes.underline,
+            double_underline: self.attributes.double_underline,
             overline: self.attributes.overline,
             strikethrough: self.attributes.strikethrough,
             inverse: self.attributes.inverse,
@@ -919,6 +924,7 @@ impl Terminal {
             concealed: self.attributes.concealed,
             italic: self.attributes.italic,
             underline: self.attributes.underline,
+            double_underline: self.attributes.double_underline,
             overline: self.attributes.overline,
             strikethrough: self.attributes.strikethrough,
             inverse: self.attributes.inverse,
@@ -1086,7 +1092,14 @@ impl Terminal {
                 8 => self.attributes.concealed = true,
                 3 => self.attributes.italic = true,
                 9 => self.attributes.strikethrough = true,
-                4 => self.attributes.underline = true,
+                4 => {
+                    self.attributes.underline = true;
+                    self.attributes.double_underline = false;
+                }
+                21 => {
+                    self.attributes.underline = false;
+                    self.attributes.double_underline = true;
+                }
                 53 => self.attributes.overline = true,
                 7 => self.attributes.inverse = true,
                 22 => {
@@ -1095,7 +1108,10 @@ impl Terminal {
                 }
                 29 => self.attributes.strikethrough = false,
                 23 => self.attributes.italic = false,
-                24 => self.attributes.underline = false,
+                24 => {
+                    self.attributes.underline = false;
+                    self.attributes.double_underline = false;
+                }
                 55 => self.attributes.overline = false,
                 28 => self.attributes.concealed = false,
                 27 => self.attributes.inverse = false,
@@ -1396,6 +1412,7 @@ fn is_default_blank(cell: Cell) -> bool {
         && !cell.faint
         && !cell.italic
         && !cell.underline
+        && !cell.double_underline
         && !cell.overline
         && !cell.strikethrough
         && !cell.inverse
