@@ -746,6 +746,18 @@ fn key_bytes(
     }
 
     let sequence = match key {
+        Key::Named(NamedKey::F1) => Some("\x1bOP"),
+        Key::Named(NamedKey::F2) => Some("\x1bOQ"),
+        Key::Named(NamedKey::F3) => Some("\x1bOR"),
+        Key::Named(NamedKey::F4) => Some("\x1bOS"),
+        Key::Named(NamedKey::F5) => Some("\x1b[15~"),
+        Key::Named(NamedKey::F6) => Some("\x1b[17~"),
+        Key::Named(NamedKey::F7) => Some("\x1b[18~"),
+        Key::Named(NamedKey::F8) => Some("\x1b[19~"),
+        Key::Named(NamedKey::F9) => Some("\x1b[20~"),
+        Key::Named(NamedKey::F10) => Some("\x1b[21~"),
+        Key::Named(NamedKey::F11) => Some("\x1b[23~"),
+        Key::Named(NamedKey::F12) => Some("\x1b[24~"),
         Key::Named(NamedKey::Enter) => Some("\r"),
         Key::Named(NamedKey::Backspace) => Some(if backarrow_sends_bs { "\x08" } else { "\x7f" }),
         Key::Named(NamedKey::Tab) => Some("\t"),

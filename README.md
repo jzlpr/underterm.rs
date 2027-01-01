@@ -55,6 +55,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Honors bracketed-paste mode when the running program enables it.
 - Reads startup settings for font family and size, terminal colors, window size, scrollback length, wheel speed, and shell.
 - Sends printable input, control keys, arrows, navigation keys, and terminal query replies.
+- Sends xterm function-key sequences for F1 through F12.
 - Supports default eight-column tab stops, custom stops (`ESC H`), and clearing stops (`CSI g`, `CSI 3g`).
 - Supports CSI CHT/CBT (`CSI n I` / `CSI n Z`) to move forward or backward between tab stops.
 - Supports DECST8C (`CSI ?5 W`) to restore tab stops every eight columns.
