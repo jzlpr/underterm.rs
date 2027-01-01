@@ -14,6 +14,7 @@
 - Added a primary device-attributes reply to DECID (`ESC Z`).
 - Added save and restore of supported DEC private modes.
 - Added xterm icon-label and window-title reports.
+- Added xterm `modifyOtherKeys` modes and key encoding for modified characters and control keys.
 
 - Accepted `font_family` as an alias for the documented `font-family` config setting.
 

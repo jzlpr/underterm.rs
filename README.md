@@ -115,6 +115,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Answers DECID (`ESC Z`) with a primary device-attributes response.
 - Saves and restores supported DEC private modes with `CSI ? Ps s` and `CSI ? Ps r`.
 - Answers xterm icon-label and window-title queries with `CSI 20 t` and `CSI 21 t`.
+- Supports xterm `modifyOtherKeys` levels 0–2 with set and query sequences.
 
 ## Build and run
 
