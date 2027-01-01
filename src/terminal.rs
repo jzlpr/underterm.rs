@@ -177,6 +177,8 @@ pub struct Terminal {
     cursor_shape: CursorShape,
     default_cursor_shape: CursorShape,
     cursor_blink_override: Option<bool>,
+    allow_132_columns: bool,
+    column_mode_132: bool,
     pub cursor_visible: bool,
     pub title: Option<String>,
     title_stack: Vec<Option<String>>,
@@ -238,6 +240,8 @@ impl Terminal {
             cursor_shape: CursorShape::default(),
             default_cursor_shape: CursorShape::default(),
             cursor_blink_override: None,
+            allow_132_columns: false,
+            column_mode_132: false,
             cursor_visible: true,
             title: None,
             title_stack: Vec::new(),
@@ -1122,6 +1126,8 @@ impl Terminal {
         self.text_blink_phase = true;
         self.cursor_shape = self.default_cursor_shape;
         self.cursor_blink_override = None;
+        self.allow_132_columns = false;
+        self.column_mode_132 = false;
         self.application_cursor_keys = false;
         self.application_keypad = false;
         self.backarrow_sends_bs = false;
@@ -1166,6 +1172,8 @@ impl Terminal {
             6 => Some(self.origin_mode),
             7 => Some(self.auto_wrap),
             12 => Some(self.cursor_blink_override.unwrap_or(false)),
+            3 => Some(self.column_mode_132),
+            40 => Some(self.allow_132_columns),
             25 => Some(self.cursor_visible),
             67 => Some(self.backarrow_sends_bs),
             47 | 1047 | 1049 => Some(self.saved_main_screen.is_some()),
@@ -1752,6 +1760,20 @@ impl Perform for Terminal {
                 }
                 if values.contains(&12) {
                     self.cursor_blink_override = Some(action == 'h');
+                }
+                if values.contains(&40) {
+                    self.allow_132_columns = action == 'h';
+                }
+                if values.contains(&3) && (self.allow_132_columns || action == 'l') {
+                    let enabled = action == 'h';
+                    if self.column_mode_132 != enabled {
+                        self.column_mode_132 = enabled;
+                        self.clear_screen();
+                        self.cursor_row = 0;
+                        self.cursor_column = 0;
+                        self.window_resize_request =
+                            Some((self.rows, if enabled { 132 } else { 80 }));
+                    }
                 }
                 if values.contains(&6) {
                     self.origin_mode = action == 'h';

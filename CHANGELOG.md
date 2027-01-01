@@ -15,6 +15,7 @@
 - Added application-cursor sequences for Home and End keys.
 - Added DEC cursor save/restore mode `CSI ?1048 h` / `CSI ?1048 l`.
 - Added DEC cursor blink mode `CSI ?12 h` / `CSI ?12 l` and DECRQM reporting.
+- Added DECCOLM 80/132-column switching gated by DEC mode `?40`.
 - Added DEC backarrow mode to choose BS or DEL for Backspace.
 - Added a secondary device-attributes response for `CSI > c` queries.
 - Added tertiary device-attributes (`CSI = c`) with a zeroed DECRPTUI report.
