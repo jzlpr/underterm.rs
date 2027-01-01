@@ -13,6 +13,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Draws text with a selectable installed monospace font using CPU-rendered pixels.
 - Lets you configure the default text, background, and cursor colors; SGR colors from terminal programs and shell prompts are also rendered.
 - Handles common cursor movement, erase, SGR colors (including indexed and true color), title changes, and cursor visibility.
+- Supports OSC 22/23 to push and pop the window title.
 - Supports CSI horizontal and vertical relative cursor positioning (`CSI Ps a` / `CSI Ps e`).
 - Saves and restores cursor position and SGR text attributes with `ESC 7/8` or `CSI s/u`.
 - Supports DECALN (`ESC # 8`) to fill the screen with `E` test characters.
