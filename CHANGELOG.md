@@ -7,6 +7,7 @@
 - Added Kitty keyboard protocol mode push/pop and flag queries.
 - Added Kitty keyboard escape disambiguation for Escape and modified printable keys.
 - Added distinct Kitty keyboard codes for numeric keypad keys.
+- Added Kitty keyboard repeat and release event reporting for disambiguated keys.
 
 - Accepted `font_family` as an alias for the documented `font-family` config setting.
 

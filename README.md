@@ -108,6 +108,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports Kitty keyboard protocol mode push/pop and current-flag queries (`CSI > u`, `CSI < u`, `CSI ? u`).
 - Encodes Escape and modified printable keys with Kitty `CSI u` sequences when disambiguation is enabled.
 - Reports numeric keypad keys with distinct Kitty protocol key codes when disambiguation is enabled.
+- Reports repeat and release event types for disambiguated Kitty keyboard keys.
 
 ## Build and run
 

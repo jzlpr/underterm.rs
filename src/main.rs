@@ -481,6 +481,21 @@ fn main() -> Result<()> {
                             window.request_redraw();
                         }
                         WindowEvent::KeyboardInput { event, .. }
+                            if event.state == ElementState::Released
+                                && terminal.kitty_keyboard_flags() & 3 == 3 =>
+                        {
+                            if let Some(bytes) = kitty_release_bytes(
+                                &event.logical_key,
+                                event.physical_key,
+                                modifiers,
+                            ) && let Err(error) = shell.write(&bytes)
+                            {
+                                eprintln!(
+                                    "underterm.rs: could not write key release to PTY: {error}"
+                                );
+                            }
+                        }
+                        WindowEvent::KeyboardInput { event, .. }
                             if event.state == ElementState::Pressed =>
                         {
                             if terminal.search_active() {
@@ -587,6 +602,8 @@ fn main() -> Result<()> {
                                     terminal.application_keypad(),
                                     terminal.backarrow_sends_bs(),
                                     terminal.kitty_keyboard_flags(),
+                                    (event.repeat && terminal.kitty_keyboard_flags() & 2 != 0)
+                                        .then_some(2),
                                 )
                             {
                                 if let Err(error) = shell.write(&bytes) {
@@ -839,6 +856,7 @@ fn key_bytes(
     application_keypad: bool,
     backarrow_sends_bs: bool,
     kitty_keyboard_flags: u8,
+    event_type: Option<u8>,
 ) -> Option<Vec<u8>> {
     if kitty_keyboard_flags & 1 != 0 {
         let keypad_code = match physical_key {
@@ -867,12 +885,12 @@ fn key_bytes(
                 + 2 * u8::from(modifiers.alt_key())
                 + 4 * u8::from(modifiers.control_key())
                 + 8 * u8::from(modifiers.super_key());
-            return Some(format!("\x1b[{code};{modifier}u").into_bytes());
+            return Some(kitty_key_sequence(code, modifier, event_type));
         }
     }
     if kitty_keyboard_flags & 1 != 0 {
         if matches!(key, Key::Named(NamedKey::Escape)) {
-            return Some(b"\x1b[27u".to_vec());
+            return Some(kitty_key_sequence(27, 1, event_type));
         }
         if (modifiers.alt_key() || modifiers.control_key() || modifiers.super_key())
             && let Key::Character(character) = key
@@ -885,7 +903,7 @@ fn key_bytes(
                 + 2 * u8::from(modifiers.alt_key())
                 + 4 * u8::from(modifiers.control_key())
                 + 8 * u8::from(modifiers.super_key());
-            return Some(format!("\x1b[{codepoint};{modifier}u").into_bytes());
+            return Some(kitty_key_sequence(codepoint, modifier, event_type));
         }
     }
     if application_keypad {
@@ -1098,6 +1116,58 @@ fn key_bytes(
             bytes.extend_from_slice(text.as_bytes());
             bytes
         })
+}
+
+fn kitty_key_sequence(code: u32, modifier: u8, event_type: Option<u8>) -> Vec<u8> {
+    match event_type {
+        Some(event_type) => format!("\x1b[{code};{modifier}:{event_type}u").into_bytes(),
+        None => format!("\x1b[{code};{modifier}u").into_bytes(),
+    }
+}
+
+fn kitty_release_bytes(
+    key: &Key,
+    physical_key: PhysicalKey,
+    modifiers: ModifiersState,
+) -> Option<Vec<u8>> {
+    let modifier = 1
+        + u8::from(modifiers.shift_key())
+        + 2 * u8::from(modifiers.alt_key())
+        + 4 * u8::from(modifiers.control_key())
+        + 8 * u8::from(modifiers.super_key());
+    let code = if matches!(key, Key::Named(NamedKey::Escape)) {
+        Some(27)
+    } else {
+        match physical_key {
+            PhysicalKey::Code(KeyCode::Numpad0) => Some(57_399),
+            PhysicalKey::Code(KeyCode::Numpad1) => Some(57_400),
+            PhysicalKey::Code(KeyCode::Numpad2) => Some(57_401),
+            PhysicalKey::Code(KeyCode::Numpad3) => Some(57_402),
+            PhysicalKey::Code(KeyCode::Numpad4) => Some(57_403),
+            PhysicalKey::Code(KeyCode::Numpad5) => Some(57_404),
+            PhysicalKey::Code(KeyCode::Numpad6) => Some(57_405),
+            PhysicalKey::Code(KeyCode::Numpad7) => Some(57_406),
+            PhysicalKey::Code(KeyCode::Numpad8) => Some(57_407),
+            PhysicalKey::Code(KeyCode::Numpad9) => Some(57_408),
+            PhysicalKey::Code(KeyCode::NumpadDecimal) => Some(57_409),
+            PhysicalKey::Code(KeyCode::NumpadDivide) => Some(57_410),
+            PhysicalKey::Code(KeyCode::NumpadMultiply) => Some(57_411),
+            PhysicalKey::Code(KeyCode::NumpadSubtract) => Some(57_412),
+            PhysicalKey::Code(KeyCode::NumpadAdd) => Some(57_413),
+            PhysicalKey::Code(KeyCode::NumpadEnter) => Some(57_414),
+            PhysicalKey::Code(KeyCode::NumpadEqual) => Some(57_415),
+            _ if modifiers.alt_key() || modifiers.control_key() || modifiers.super_key() => {
+                match key {
+                    Key::Character(character) => character.chars().next().map(|codepoint| {
+                        codepoint.to_lowercase().next().unwrap_or(codepoint) as u32
+                    }),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }?;
+    Some(kitty_key_sequence(code, modifier, Some(3)))
 }
 
 fn shell_quote_path(path: &Path) -> Vec<u8> {
