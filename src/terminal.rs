@@ -188,6 +188,7 @@ pub struct Terminal {
     pub title: Option<String>,
     title_stack: Vec<Option<String>>,
     window_resize_request: Option<(usize, usize)>,
+    pixel_window_resize_request: Option<(u32, u32)>,
     bell_pending: bool,
 }
 
@@ -256,6 +257,7 @@ impl Terminal {
             title: None,
             title_stack: Vec::new(),
             window_resize_request: None,
+            pixel_window_resize_request: None,
             bell_pending: false,
         }
     }
@@ -740,6 +742,10 @@ impl Terminal {
 
     pub fn take_window_resize_request(&mut self) -> Option<(usize, usize)> {
         self.window_resize_request.take()
+    }
+
+    pub fn take_pixel_window_resize_request(&mut self) -> Option<(u32, u32)> {
+        self.pixel_window_resize_request.take()
     }
 
     pub fn take_bell(&mut self) -> bool {
@@ -1756,6 +1762,11 @@ impl Perform for Terminal {
                 let rows = values[1].clamp(5, 200);
                 let columns = values[2].clamp(20, 512);
                 self.window_resize_request = Some((usize::from(rows), usize::from(columns)));
+            }
+            't' if values.first().copied() == Some(4) && values.len() >= 3 => {
+                let height = values[1].clamp(100, 8192);
+                let width = values[2].clamp(100, 8192);
+                self.pixel_window_resize_request = Some((u32::from(width), u32::from(height)));
             }
             't' if values.first().copied() == Some(18) => self
                 .responses
