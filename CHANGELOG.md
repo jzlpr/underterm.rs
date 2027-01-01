@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added DEC backarrow mode to choose BS or DEL for Backspace.
 - Added a secondary device-attributes response for `CSI > c` queries.
 - Added `CSI 18 t` terminal grid-size reports.
 - Added ANSI newline mode (`CSI 20 h` / `CSI 20 l`).
