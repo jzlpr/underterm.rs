@@ -229,6 +229,8 @@ pub struct Terminal {
     kitty_keyboard_stack: Vec<u8>,
     charsets: [CharacterSet; 4],
     active_charset: usize,
+    right_charset: Option<usize>,
+    utf8_mode: bool,
     single_shift: Option<usize>,
     saved_dec_modes: Vec<(u16, bool)>,
     modify_other_keys_level: u8,
@@ -320,6 +322,8 @@ impl Terminal {
             kitty_keyboard_stack: Vec::new(),
             charsets: [CharacterSet::Ascii; 4],
             active_charset: 0,
+            right_charset: None,
+            utf8_mode: true,
             single_shift: None,
             saved_dec_modes: Vec::new(),
             modify_other_keys_level: 0,
@@ -330,17 +334,26 @@ impl Terminal {
 
     pub fn feed(&mut self, bytes: &[u8]) {
         self.cursor_blink_phase = true;
-        let bytes = self.normalize_c1_controls(bytes);
         let mut parser = std::mem::replace(&mut self.parser, Parser::new());
-        parser.advance(self, &bytes);
+        let mut normalized = Vec::new();
+        // Parse ASCII first so a coding-system switch applies to the very next byte.
+        for chunk in bytes.chunk_by(|a, b| a.is_ascii() == b.is_ascii()) {
+            if chunk[0].is_ascii() {
+                self.utf8_continuation_bytes = 0;
+                parser.advance(self, chunk);
+            } else {
+                normalized.clear();
+                self.normalize_high_bytes(chunk, &mut normalized);
+                parser.advance(self, &normalized);
+            }
+        }
         self.parser = parser;
         if self.search.is_some() {
             self.refresh_search();
         }
     }
 
-    fn normalize_c1_controls(&mut self, bytes: &[u8]) -> Vec<u8> {
-        let mut normalized = Vec::with_capacity(bytes.len());
+    fn normalize_high_bytes(&mut self, bytes: &[u8], normalized: &mut Vec<u8>) {
         for &byte in bytes {
             if self.utf8_continuation_bytes > 0 {
                 if byte & 0xc0 == 0x80 {
@@ -354,6 +367,12 @@ impl Terminal {
                 normalized.extend_from_slice(&[0x1b, byte - 0x40]);
                 continue;
             }
+            if !self.utf8_mode {
+                // Transport the original GR byte through the UTF-8 parser as Latin-1.
+                let mut encoded = [0; 2];
+                normalized.extend_from_slice(char::from(byte).encode_utf8(&mut encoded).as_bytes());
+                continue;
+            }
             self.utf8_continuation_bytes = match byte {
                 0xc2..=0xdf => 1,
                 0xe0..=0xef => 2,
@@ -362,7 +381,6 @@ impl Terminal {
             };
             normalized.push(byte);
         }
-        normalized
     }
 
     pub fn rows(&self) -> usize {
@@ -1402,6 +1420,8 @@ impl Terminal {
         self.kitty_keyboard_stack.clear();
         self.charsets = [CharacterSet::Ascii; 4];
         self.active_charset = 0;
+        self.right_charset = None;
+        self.utf8_mode = true;
         self.single_shift = None;
         self.saved_dec_modes.clear();
         self.modify_other_keys_level = 0;
@@ -2731,6 +2751,14 @@ impl Perform for Terminal {
             }
             return;
         }
+        if intermediates == b"%" {
+            match byte {
+                b'@' => self.utf8_mode = false,
+                b'G' => self.utf8_mode = true,
+                _ => {}
+            }
+            return;
+        }
         if intermediates.contains(&b' ') {
             match byte {
                 b'F' => self.c1_8bit_output = false,
@@ -2766,6 +2794,9 @@ impl Perform for Terminal {
             b'O' => self.single_shift = Some(3),
             b'n' => self.active_charset = 2,
             b'o' => self.active_charset = 3,
+            b'~' if intermediates.is_empty() => self.right_charset = Some(1),
+            b'}' if intermediates.is_empty() => self.right_charset = Some(2),
+            b'|' if intermediates.is_empty() => self.right_charset = Some(3),
             b'7' => {
                 self.saved_cursor = (self.cursor_row, self.cursor_column);
                 self.saved_attributes = self.attributes;
@@ -2883,9 +2914,25 @@ impl Perform for Terminal {
 
 impl Terminal {
     fn translate_character(&mut self, character: char) -> char {
-        let index = self.single_shift.take().unwrap_or(self.active_charset);
-        let charset = self.charsets[index];
-        match charset {
+        match character {
+            ' '..='~' => {
+                let index = self.single_shift.take().unwrap_or(self.active_charset);
+                self.charsets[index].translate(character)
+            }
+            '\u{a1}'..='\u{fe}' if !self.utf8_mode => {
+                self.right_charset.map_or(character, |index| {
+                    let graphic = char::from(character as u8 & 0x7f);
+                    self.charsets[index].translate(graphic)
+                })
+            }
+            _ => character,
+        }
+    }
+}
+
+impl CharacterSet {
+    fn translate(self, character: char) -> char {
+        match self {
             CharacterSet::Ascii => character,
             CharacterSet::UnitedKingdom if character == '#' => '£',
             CharacterSet::UnitedKingdom => character,
