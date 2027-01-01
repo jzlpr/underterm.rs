@@ -20,6 +20,17 @@ enum CharacterSet {
     Ascii,
     UnitedKingdom,
     DecSpecialGraphics,
+    Dutch,
+    Finnish,
+    French,
+    FrenchCanadian,
+    German,
+    Italian,
+    NorwegianDanish,
+    Portuguese,
+    Spanish,
+    Swedish,
+    Swiss,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -2775,6 +2786,17 @@ impl Perform for Terminal {
                 b'B' => Some(CharacterSet::Ascii),
                 b'A' => Some(CharacterSet::UnitedKingdom),
                 b'0' => Some(CharacterSet::DecSpecialGraphics),
+                b'4' => Some(CharacterSet::Dutch),
+                b'C' | b'5' => Some(CharacterSet::Finnish),
+                b'R' | b'f' => Some(CharacterSet::French),
+                b'Q' | b'9' => Some(CharacterSet::FrenchCanadian),
+                b'K' => Some(CharacterSet::German),
+                b'Y' => Some(CharacterSet::Italian),
+                b'6' if intermediates.contains(&b'%') => Some(CharacterSet::Portuguese),
+                b'`' | b'E' | b'6' => Some(CharacterSet::NorwegianDanish),
+                b'H' | b'7' => Some(CharacterSet::Swedish),
+                b'Z' => Some(CharacterSet::Spanish),
+                b'=' => Some(CharacterSet::Swiss),
                 _ => None,
             };
             if let Some(charset) = charset {
@@ -2936,6 +2958,50 @@ impl CharacterSet {
             CharacterSet::Ascii => character,
             CharacterSet::UnitedKingdom if character == '#' => '£',
             CharacterSet::UnitedKingdom => character,
+            CharacterSet::Dutch => replace_national_character(
+                character,
+                &['£', '¾', 'ÿ', '½', '|', '~', '_', '`', '¨', 'ƒ', '¼', '´'],
+            ),
+            CharacterSet::Finnish => replace_national_character(
+                character,
+                &['#', '@', 'Ä', 'Ö', 'Å', 'Ü', 'é', 'ä', 'ö', 'å', 'ä', 'ü'],
+            ),
+            CharacterSet::French => replace_national_character(
+                character,
+                &['£', 'à', '°', 'ç', '§', '~', '_', '`', 'é', 'ù', 'è', '¨'],
+            ),
+            CharacterSet::FrenchCanadian => replace_national_character(
+                character,
+                &['#', 'à', 'â', 'ç', 'ê', 'î', '_', 'ô', 'é', 'ù', 'è', 'û'],
+            ),
+            CharacterSet::German => replace_national_character(
+                character,
+                &['#', '§', 'Ä', 'Ö', 'Ü', '~', '_', '`', 'ä', 'ö', 'ü', 'ß'],
+            ),
+            CharacterSet::Italian => replace_national_character(
+                character,
+                &['£', '§', '°', 'ç', 'é', '~', '_', 'ù', 'à', 'ò', 'è', 'ì'],
+            ),
+            CharacterSet::NorwegianDanish => replace_national_character(
+                character,
+                &['#', '@', 'Æ', 'Ø', 'Å', '~', '_', '`', 'æ', 'ø', 'å', '~'],
+            ),
+            CharacterSet::Portuguese => replace_national_character(
+                character,
+                &['#', '@', 'Ã', 'Ç', 'Õ', '~', '_', '`', 'ã', 'ç', 'õ', '~'],
+            ),
+            CharacterSet::Spanish => replace_national_character(
+                character,
+                &['£', '§', '¡', 'Ñ', '¿', '~', '_', '`', '`', '°', 'ñ', 'ç'],
+            ),
+            CharacterSet::Swedish => replace_national_character(
+                character,
+                &['#', 'É', 'Ä', 'Ö', 'Å', 'Ü', 'é', 'é', 'ä', 'ö', 'å', 'ü'],
+            ),
+            CharacterSet::Swiss => replace_national_character(
+                character,
+                &['ü', 'à', 'é', 'ç', 'ê', 'î', 'è', 'ö', 'ä', 'ö', 'ü', 'ü'],
+            ),
             CharacterSet::DecSpecialGraphics => match character {
                 '`' => '◆',
                 'a' => '▒',
@@ -2972,6 +3038,14 @@ impl CharacterSet {
             },
         }
     }
+}
+
+fn replace_national_character(character: char, replacements: &[char; 12]) -> char {
+    const POSITIONS: [char; 12] = ['#', '@', '[', '\\', ']', '^', '_', '`', '{', '|', '}', '~'];
+    POSITIONS
+        .iter()
+        .position(|position| *position == character)
+        .map_or(character, |index| replacements[index])
 }
 
 fn is_word_delimiter(character: char) -> bool {
