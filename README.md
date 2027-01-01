@@ -56,6 +56,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports default eight-column tab stops, custom stops (`ESC H`), and clearing stops (`CSI g`, `CSI 3g`).
 - Supports CSI CHT/CBT (`CSI n I` / `CSI n Z`) to move forward or backward between tab stops.
 - Answers device status and cursor-position reports (`CSI 5n`, `CSI 6n`, and DEC-private `CSI ?6n`).
+- Answers `CSI 18 t` with the current terminal grid size in rows and columns.
 
 ## Build and run
 

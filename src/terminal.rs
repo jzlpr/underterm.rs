@@ -1520,6 +1520,9 @@ impl Perform for Terminal {
                 ),
                 _ => {}
             },
+            't' if values.first().copied() == Some(18) => self
+                .responses
+                .push(format!("\x1b[8;{};{}t", self.rows, self.columns).into_bytes()),
             'c' => self.responses.push(b"\x1b[?1;2c".to_vec()),
             'h' | 'l' if intermediates.contains(&b'?') => {
                 if values.contains(&1) {
