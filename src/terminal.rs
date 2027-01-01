@@ -1883,6 +1883,24 @@ impl Perform for Terminal {
             'M' => self.delete_lines(first),
             'S' => self.scroll_screen_up(first),
             'T' => self.scroll_screen_down(first),
+            'x' if intermediates.contains(&b'$') && values.len() >= 5 => {
+                let top = usize::from(values[1].max(1)).saturating_sub(1);
+                let left = usize::from(values[2].max(1)).saturating_sub(1);
+                let bottom = usize::from(values[3].max(1)).saturating_sub(1);
+                let right = usize::from(values[4].max(1)).saturating_sub(1);
+                if top <= bottom && left <= right && top < self.rows && left < self.columns {
+                    let bottom = bottom.min(self.rows - 1);
+                    let right = right.min(self.columns - 1);
+                    let mut cell = self.blank_cell();
+                    cell.character = char::from_u32(u32::from(values[0])).unwrap_or(' ');
+                    for row in top..=bottom {
+                        for column in left..=right {
+                            self.lines[row][column] = cell;
+                        }
+                    }
+                    self.selection = None;
+                }
+            }
             'm' => self.handle_sgr_params(params),
             'p' if intermediates.contains(&b'!') => self.soft_reset(),
             'p' if intermediates.contains(&b'$') => {
