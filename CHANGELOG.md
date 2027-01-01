@@ -28,6 +28,7 @@
 - Made output wrap and pending-wrap behavior respect the active horizontal margins.
 - Applied horizontal margins to tab, carriage return, line feed, reverse-wrap, and cursor restoration.
 - Added OSC 9 notification requests for window-manager attention.
+- Added DECRQSS reporting of current SGR attributes.
 - Added pixel-size window requests with `CSI 4;height;width t`.
 - Added window-state (`CSI 11 t`) and screen-size (`CSI 19 t`) reports.
 - Added DECCOLM 80/132-column switching gated by DEC mode `?40`.

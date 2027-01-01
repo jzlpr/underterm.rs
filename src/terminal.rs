@@ -194,6 +194,8 @@ pub struct Terminal {
     window_resize_request: Option<(usize, usize)>,
     pixel_window_resize_request: Option<(u32, u32)>,
     bell_pending: bool,
+    decrqss_active: bool,
+    dcs_payload: Vec<u8>,
 }
 
 impl Terminal {
@@ -267,6 +269,8 @@ impl Terminal {
             window_resize_request: None,
             pixel_window_resize_request: None,
             bell_pending: false,
+            decrqss_active: false,
+            dcs_payload: Vec::new(),
         }
     }
 
@@ -1448,6 +1452,71 @@ impl Terminal {
         }
     }
 
+    fn sgr_status_string(&self) -> String {
+        let attributes = self.attributes;
+        let mut codes = vec!["0".to_owned()];
+        if attributes.bold {
+            codes.push("1".to_owned());
+        }
+        if attributes.faint {
+            codes.push("2".to_owned());
+        }
+        if attributes.italic {
+            codes.push("3".to_owned());
+        }
+        if attributes.underline {
+            codes.push("4".to_owned());
+        }
+        if attributes.double_underline {
+            codes.push("21".to_owned());
+        }
+        if attributes.blink {
+            codes.push("5".to_owned());
+        }
+        if attributes.inverse {
+            codes.push("7".to_owned());
+        }
+        if attributes.concealed {
+            codes.push("8".to_owned());
+        }
+        if attributes.strikethrough {
+            codes.push("9".to_owned());
+        }
+        if attributes.overline {
+            codes.push("53".to_owned());
+        }
+        if attributes.framed {
+            codes.push("51".to_owned());
+        }
+        if attributes.encircled {
+            codes.push("52".to_owned());
+        }
+        for (code, color, default) in [
+            (38, attributes.foreground, DEFAULT_FG),
+            (48, attributes.background, DEFAULT_BG),
+        ] {
+            if color == default {
+                codes.push(if code == 38 { "39" } else { "49" }.to_owned());
+            } else {
+                codes.push(format!(
+                    "{code};2;{};{};{}",
+                    (color >> 16) & 255,
+                    (color >> 8) & 255,
+                    color & 255
+                ));
+            }
+        }
+        if let Some(color) = attributes.underline_color {
+            codes.push(format!(
+                "58;2;{};{};{}",
+                (color >> 16) & 255,
+                (color >> 8) & 255,
+                color & 255
+            ));
+        }
+        codes.join(";")
+    }
+
     fn handle_sgr(&mut self, params: &[u16]) {
         if params.is_empty() {
             self.attributes = Attributes::default();
@@ -2048,6 +2117,30 @@ impl Perform for Terminal {
             }
             _ => {}
         }
+    }
+
+    fn hook(&mut self, _params: &Params, intermediates: &[u8], _ignore: bool, action: char) {
+        self.decrqss_active = action == 'q' && intermediates.contains(&b'$');
+        self.dcs_payload.clear();
+    }
+
+    fn put(&mut self, byte: u8) {
+        if self.decrqss_active && self.dcs_payload.len() < 64 {
+            self.dcs_payload.push(byte);
+        }
+    }
+
+    fn unhook(&mut self) {
+        if self.decrqss_active {
+            let response = if self.dcs_payload == b"m" {
+                format!("\x1bP1$r{}m\x1b\\", self.sgr_status_string())
+            } else {
+                "\x1bP0$r\x1b\\".to_owned()
+            };
+            self.responses.push(response.into_bytes());
+        }
+        self.decrqss_active = false;
+        self.dcs_payload.clear();
     }
 
     fn esc_dispatch(&mut self, intermediates: &[u8], _ignore: bool, byte: u8) {
