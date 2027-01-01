@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added `CSI 3 J` to clear scrollback while preserving the visible screen.
 - Added ANSI insert mode (`CSI 4 h` / `CSI 4 l`).
 - Added CSI horizontal and vertical relative cursor positioning.
 - Added SGR attribute preservation to cursor save/restore sequences.

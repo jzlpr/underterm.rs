@@ -30,6 +30,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports DEC automatic line wrapping (`CSI ?7h` / `CSI ?7l`).
 - Supports DEC top/bottom scroll margins (`CSI top;bottom r`) and origin mode (`CSI ?6h` / `CSI ?6l`).
 - Retains up to 10,000 rows when output scrolls and lets the mouse wheel browse that history.
+- Supports `CSI 3 J` to clear scrollback without erasing the visible screen.
 - Reflows soft-wrapped output and scrollback when the window width changes, while keeping hard line breaks intact.
 - Selects text with the mouse, copies on release or with `Ctrl+Shift+C`, and pastes with `Ctrl+Shift+V`.
 - Double-clicks select a word and triple-clicks select its line; the double-click interval is configurable.

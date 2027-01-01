@@ -1086,6 +1086,22 @@ impl Terminal {
         self.line_wrapped.fill(false);
     }
 
+    fn clear_scrollback(&mut self) {
+        let removed_rows = self.scrollback.len();
+        self.scrollback.clear();
+        self.scrollback_wrapped.clear();
+        self.prompt_marks = self
+            .prompt_marks
+            .iter()
+            .filter_map(|mark| mark.checked_sub(removed_rows))
+            .collect();
+        self.view_offset = 0;
+        self.selection = None;
+        if self.search.is_some() {
+            self.refresh_search();
+        }
+    }
+
     fn insert_characters(&mut self, count: usize) {
         let count = count.min(self.columns - self.cursor_column);
         let blank = self.blank_cell();
@@ -1348,7 +1364,8 @@ impl Perform for Terminal {
                 }
             }
             'J' => match values.first().copied().unwrap_or(0) {
-                2 | 3 => self.clear_screen(),
+                2 => self.clear_screen(),
+                3 => self.clear_scrollback(),
                 1 => {
                     let blank = self.blank_cell();
                     for row in 0..self.cursor_row {
