@@ -167,6 +167,7 @@ pub struct Terminal {
     focus_reporting: bool,
     mouse_tracking_mode: u8,
     sgr_mouse_mode: bool,
+    alternate_scroll_mode: bool,
     synchronized_output: bool,
     reverse_video: bool,
     auto_wrap: bool,
@@ -230,6 +231,7 @@ impl Terminal {
             focus_reporting: false,
             mouse_tracking_mode: 0,
             sgr_mouse_mode: false,
+            alternate_scroll_mode: false,
             synchronized_output: false,
             reverse_video: false,
             auto_wrap: true,
@@ -359,6 +361,14 @@ impl Terminal {
 
     pub fn sgr_mouse_mode(&self) -> bool {
         self.sgr_mouse_mode
+    }
+
+    pub fn alternate_scroll_mode(&self) -> bool {
+        self.alternate_scroll_mode
+    }
+
+    pub fn alternate_screen_active(&self) -> bool {
+        self.saved_main_screen.is_some()
     }
 
     pub fn synchronized_output(&self) -> bool {
@@ -1134,6 +1144,7 @@ impl Terminal {
         self.focus_reporting = false;
         self.mouse_tracking_mode = 0;
         self.sgr_mouse_mode = false;
+        self.alternate_scroll_mode = false;
         self.bracketed_paste = false;
         self.synchronized_output = false;
         self.reverse_video = false;
@@ -1183,6 +1194,7 @@ impl Terminal {
             1003 => Some(self.mouse_tracking_mode == 3),
             1004 => Some(self.focus_reporting),
             1006 => Some(self.sgr_mouse_mode),
+            1007 => Some(self.alternate_scroll_mode),
             2004 => Some(self.bracketed_paste),
             2026 => Some(self.synchronized_output),
             _ => None,
@@ -1749,6 +1761,9 @@ impl Perform for Terminal {
                 }
                 if values.contains(&1006) {
                     self.sgr_mouse_mode = action == 'h';
+                }
+                if values.contains(&1007) {
+                    self.alternate_scroll_mode = action == 'h';
                 }
                 if values.contains(&25) {
                     self.cursor_visible = action == 'h';
