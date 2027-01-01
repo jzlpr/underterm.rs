@@ -23,6 +23,42 @@ use winit::window::{UserAttentionType, Window, WindowId};
 
 const SYNCHRONIZED_OUTPUT_TIMEOUT: Duration = Duration::from_millis(120);
 
+fn decode_base64(input: &[u8]) -> Option<Vec<u8>> {
+    let mut output = Vec::with_capacity(input.len() * 3 / 4);
+    let mut accumulator = 0u32;
+    let mut bits = 0u8;
+    let mut padding = false;
+    let mut padding_count = 0usize;
+    for &byte in input {
+        if byte == b'=' {
+            padding = true;
+            padding_count += 1;
+            continue;
+        }
+        if padding {
+            return None;
+        }
+        let value = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        accumulator = (accumulator << 6) | u32::from(value);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            output.push((accumulator >> bits) as u8);
+        }
+    }
+    if padding_count > 2 || (padding_count > 0 && input.len() % 4 != 0) {
+        return None;
+    }
+    Some(output)
+}
+
 struct WindowResources {
     surface: softbuffer::Surface<Arc<Window>, Arc<Window>>,
     _context: softbuffer::Context<Arc<Window>>,
@@ -633,6 +669,15 @@ fn main() -> Result<()> {
                     while let Some(bytes) = shell.try_read() {
                         terminal.feed(&bytes);
                         changed = true;
+                    }
+                    for encoded in terminal.drain_clipboard_set_requests() {
+                        if let Some(bytes) = decode_base64(&encoded)
+                            && let Some(clipboard) = clipboard.as_mut()
+                            && let Err(error) =
+                                clipboard.set_text(String::from_utf8_lossy(&bytes).into_owned())
+                        {
+                            eprintln!("underterm.rs: could not set clipboard: {error}");
+                        }
                     }
                     if terminal.take_bell() {
                         window.request_user_attention(Some(UserAttentionType::Informational));
