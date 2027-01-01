@@ -28,7 +28,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Honors DEC synchronized output (`?2026h` / `?2026l`) so full-screen redraws are presented together.
 - Supports DEC reverse video (`CSI ?5h` / `CSI ?5l`) for full-screen terminal applications.
 - Can blink the cursor at a configurable interval with `cursor-blink` and `cursor-blink-interval` settings.
-- Supports block, underline, and bar cursor shapes through `cursor-shape`; terminal applications can also select a shape with DECSCUSR (`CSI Ps SP q`).
+- Supports block, underline, and bar cursor shapes through `cursor-shape`; DECSCUSR (`CSI Ps SP q`) can select blinking or steady styles and restore the configured default.
 - Supports the alternate screen used by many full-screen terminal programs.
 - Restores the prior SGR colors and text style when leaving the alternate screen.
 - Supports DEC automatic line wrapping (`CSI ?7h` / `CSI ?7l`).
