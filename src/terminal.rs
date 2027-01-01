@@ -1200,8 +1200,8 @@ impl Terminal {
         self.title = Some("underterm.rs".to_owned());
     }
 
-    fn dec_mode_status(&self, mode: u16) -> u8 {
-        let enabled = match mode {
+    fn dec_mode_state(&self, mode: u16) -> Option<bool> {
+        match mode {
             1 => Some(self.application_cursor_keys),
             5 => Some(self.reverse_video),
             6 => Some(self.origin_mode),
@@ -1227,11 +1227,6 @@ impl Terminal {
             2004 => Some(self.bracketed_paste),
             2026 => Some(self.synchronized_output),
             _ => None,
-        };
-        match enabled {
-            Some(true) => 1,
-            Some(false) => 2,
-            None => 0,
         }
     }
 
@@ -1658,7 +1653,20 @@ impl Perform for Terminal {
             'p' if intermediates.contains(&b'$') => {
                 let private = intermediates.contains(&b'?');
                 for mode in values {
-                    let status = self.dec_mode_status(mode);
+                    let enabled = if private {
+                        self.dec_mode_state(mode)
+                    } else {
+                        match mode {
+                            4 => Some(self.insert_mode),
+                            20 => Some(self.newline_mode),
+                            _ => None,
+                        }
+                    };
+                    let status = match enabled {
+                        Some(true) => 1,
+                        Some(false) => 2,
+                        None => 0,
+                    };
                     let prefix = if private { "?" } else { "" };
                     self.responses
                         .push(format!("\x1b[{prefix}{mode};{status}$y").into_bytes());
