@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Added ISO 2022 right locking shifts and switching between single-byte and UTF-8 input.
+
 ### Fixed
 
 - Preserved DEC line attributes during width reflow on the main screen and in scrollback.
