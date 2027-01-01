@@ -845,20 +845,30 @@ impl Terminal {
     }
 
     fn tab_forward(&mut self) {
+        let right = if self.left_right_margin_mode {
+            self.right_margin
+        } else {
+            self.columns - 1
+        };
         self.cursor_column = self
             .tab_stops
-            .get(self.cursor_column + 1..)
+            .get(self.cursor_column + 1..=right)
             .unwrap_or(&[])
             .iter()
             .position(|stop| *stop)
-            .map_or(self.columns - 1, |offset| self.cursor_column + offset + 1);
+            .map_or(right, |offset| self.cursor_column + offset + 1);
     }
 
     fn tab_backward(&mut self) {
-        self.cursor_column = self.tab_stops[..self.cursor_column]
+        let left = if self.left_right_margin_mode {
+            self.left_margin
+        } else {
+            0
+        };
+        self.cursor_column = self.tab_stops[left..self.cursor_column]
             .iter()
             .rposition(|stop| *stop)
-            .unwrap_or(0);
+            .map_or(left, |offset| left + offset);
     }
 
     fn reflow(&mut self, columns: usize, rows: usize) {
@@ -1542,7 +1552,11 @@ impl Perform for Terminal {
                     && self.line_wrapped[self.cursor_row - 1]
                 {
                     self.cursor_row -= 1;
-                    self.cursor_column = self.columns - 1;
+                    self.cursor_column = if self.left_right_margin_mode {
+                        self.right_margin
+                    } else {
+                        self.columns - 1
+                    };
                 }
             }
             b'\t' => {
@@ -1551,10 +1565,20 @@ impl Perform for Terminal {
             b'\n' | b'\x0b' | b'\x0c' => {
                 self.line_feed();
                 if self.newline_mode {
-                    self.cursor_column = 0;
+                    self.cursor_column = if self.left_right_margin_mode {
+                        self.left_margin
+                    } else {
+                        0
+                    };
                 }
             }
-            b'\r' => self.cursor_column = 0,
+            b'\r' => {
+                self.cursor_column = if self.left_right_margin_mode {
+                    self.left_margin
+                } else {
+                    0
+                };
+            }
             _ => {}
         }
     }
@@ -1606,12 +1630,20 @@ impl Perform for Terminal {
                     self.rows - 1
                 };
                 self.cursor_row = (self.cursor_row + first).min(bottom);
-                self.cursor_column = 0;
+                self.cursor_column = if self.left_right_margin_mode {
+                    self.left_margin
+                } else {
+                    0
+                };
             }
             'F' => {
                 let top = if self.origin_mode { self.scroll_top } else { 0 };
                 self.cursor_row = self.cursor_row.saturating_sub(first).max(top);
-                self.cursor_column = 0;
+                self.cursor_column = if self.left_right_margin_mode {
+                    self.left_margin
+                } else {
+                    0
+                };
             }
             'G' | '`' => {
                 let column = first.saturating_sub(1);
@@ -1672,7 +1704,11 @@ impl Perform for Terminal {
                     self.scroll_top = top - 1;
                     self.scroll_bottom = bottom - 1;
                     self.cursor_row = if self.origin_mode { self.scroll_top } else { 0 };
-                    self.cursor_column = 0;
+                    self.cursor_column = if self.left_right_margin_mode {
+                        self.left_margin
+                    } else {
+                        0
+                    };
                 }
             }
             'J' if intermediates.contains(&b'?') => {
@@ -1830,7 +1866,19 @@ impl Perform for Terminal {
             }
             'u' => {
                 self.cursor_row = self.saved_cursor.0.min(self.rows - 1);
-                self.cursor_column = self.saved_cursor.1.min(self.columns - 1);
+                self.cursor_column = self
+                    .saved_cursor
+                    .1
+                    .min(if self.left_right_margin_mode {
+                        self.right_margin
+                    } else {
+                        self.columns - 1
+                    })
+                    .max(if self.left_right_margin_mode {
+                        self.left_margin
+                    } else {
+                        0
+                    });
                 self.attributes = self.saved_attributes;
             }
             'n' => match (intermediates.contains(&b'?'), values.first().copied()) {
@@ -1888,7 +1936,19 @@ impl Perform for Terminal {
                         self.saved_attributes = self.attributes;
                     } else {
                         self.cursor_row = self.saved_cursor.0.min(self.rows - 1);
-                        self.cursor_column = self.saved_cursor.1.min(self.columns - 1);
+                        self.cursor_column = self
+                            .saved_cursor
+                            .1
+                            .min(if self.left_right_margin_mode {
+                                self.right_margin
+                            } else {
+                                self.columns - 1
+                            })
+                            .max(if self.left_right_margin_mode {
+                                self.left_margin
+                            } else {
+                                0
+                            });
                         self.attributes = self.saved_attributes;
                     }
                 }
@@ -1999,13 +2059,29 @@ impl Perform for Terminal {
             }
             b'8' if !intermediates.contains(&b'#') => {
                 self.cursor_row = self.saved_cursor.0.min(self.rows - 1);
-                self.cursor_column = self.saved_cursor.1.min(self.columns - 1);
+                self.cursor_column = self
+                    .saved_cursor
+                    .1
+                    .min(if self.left_right_margin_mode {
+                        self.right_margin
+                    } else {
+                        self.columns - 1
+                    })
+                    .max(if self.left_right_margin_mode {
+                        self.left_margin
+                    } else {
+                        0
+                    });
                 self.attributes = self.saved_attributes;
             }
             b'D' => self.line_feed(),
             b'E' => {
                 self.line_feed();
-                self.cursor_column = 0;
+                self.cursor_column = if self.left_right_margin_mode {
+                    self.left_margin
+                } else {
+                    0
+                };
             }
             b'M' => {
                 if self.cursor_row == self.scroll_top {
