@@ -19,6 +19,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Can blink the cursor at a configurable interval with `cursor-blink` and `cursor-blink-interval` settings.
 - Supports block, underline, and bar cursor shapes through `cursor-shape`; terminal applications can also select a shape with DECSCUSR (`CSI Ps SP q`).
 - Supports the alternate screen used by many full-screen terminal programs.
+- Supports DEC automatic line wrapping (`CSI ?7h` / `CSI ?7l`).
 - Retains up to 10,000 rows when output scrolls and lets the mouse wheel browse that history.
 - Reflows soft-wrapped output and scrollback when the window width changes, while keeping hard line breaks intact.
 - Selects text with the mouse, copies on release or with `Ctrl+Shift+C`, and pastes with `Ctrl+Shift+V`.

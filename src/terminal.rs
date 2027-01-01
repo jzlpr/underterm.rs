@@ -135,6 +135,7 @@ pub struct Terminal {
     sgr_mouse_mode: bool,
     synchronized_output: bool,
     reverse_video: bool,
+    auto_wrap: bool,
     cursor_blink_phase: bool,
     cursor_shape: CursorShape,
     pub cursor_visible: bool,
@@ -177,6 +178,7 @@ impl Terminal {
             sgr_mouse_mode: false,
             synchronized_output: false,
             reverse_video: false,
+            auto_wrap: true,
             cursor_blink_phase: true,
             cursor_shape: CursorShape::default(),
             cursor_visible: true,
@@ -881,9 +883,13 @@ impl Terminal {
     fn put_character(&mut self, character: char) {
         let width = UnicodeWidthChar::width(character).unwrap_or(1).max(1);
         if self.cursor_column + width > self.columns {
-            self.line_wrapped[self.cursor_row] = true;
-            self.line_feed();
-            self.cursor_column = 0;
+            if self.auto_wrap {
+                self.line_wrapped[self.cursor_row] = true;
+                self.line_feed();
+                self.cursor_column = 0;
+            } else {
+                self.cursor_column = self.columns.saturating_sub(width);
+            }
         }
         let cell = Cell {
             character,
@@ -1264,6 +1270,9 @@ impl Perform for Terminal {
                 }
                 if values.contains(&5) {
                     self.reverse_video = action == 'h';
+                }
+                if values.contains(&7) {
+                    self.auto_wrap = action == 'h';
                 }
                 if values.contains(&2004) {
                     self.bracketed_paste = action == 'h';
