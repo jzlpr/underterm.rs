@@ -117,6 +117,10 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports ISO 2022 right locking shifts (LS1R/LS2R/LS3R, `ESC ~` / `ESC }` / `ESC |`) in single-byte mode (`ESC % @`). Use `ESC % G` to return to UTF-8.
 - Accepts raw 8-bit C1 controls and selects 7-bit or 8-bit C1 reply encoding with S7C1T (`ESC SP F`) and S8C1T (`ESC SP G`).
 - Supports DECSCL (`CSI Pl;Pc "p`) to select VT100–VT500 conformance level, reset terminal modes, and choose 7-bit or 8-bit C1 response encoding. DECRQSS (`DCS $ q "p ST`) reports the active setting.
+- Supports ANSI Keyboard Action Mode (`CSI 2 h/l`) to suppress or resume keyboard input to the PTY.
+- Tracks ANSI Send/Receive Mode (`CSI 12 h/l`) and reports it through DECRQM (`CSI Ps $ p`); local echo remains controlled by the PTY line discipline.
+- Answers DECREQTPARM (`CSI 0x` / `CSI 1x`) with the terminal's fixed 8-bit, no-parity, 38.4 kbaud parameter report.
+- Tracks DECLL (`CSI Ps q`) state for Num Lock, Caps Lock, and Scroll Lock; physical keyboard LEDs are not controlled by the window backend.
 - Supports DEC double-height top/bottom and double-width line attributes (`ESC # 3` through `ESC # 6`). Rows keep their DEC line attributes during width reflow.
 - Answers DECID (`ESC Z`) with a primary device-attributes response.
 - Saves and restores supported DEC private modes with `CSI ? Ps s` and `CSI ? Ps r`.

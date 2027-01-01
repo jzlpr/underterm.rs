@@ -482,6 +482,7 @@ fn main() -> Result<()> {
                         }
                         WindowEvent::KeyboardInput { event, .. }
                             if event.state == ElementState::Released
+                                && !terminal.keyboard_action_mode()
                                 && terminal.kitty_keyboard_flags() & 2 != 0
                                 && terminal.kitty_keyboard_flags() & 9 != 0 =>
                         {
@@ -564,7 +565,9 @@ fn main() -> Result<()> {
                                     Key::Character(character)
                                         if character.eq_ignore_ascii_case("v") =>
                                     {
-                                        if let Some(clipboard) = clipboard.as_mut() {
+                                        if !terminal.keyboard_action_mode()
+                                            && let Some(clipboard) = clipboard.as_mut()
+                                        {
                                             match clipboard.get_text() {
                                                 Ok(text) => {
                                                     if let Err(error) =
@@ -595,6 +598,7 @@ fn main() -> Result<()> {
                                 false
                             };
                             if !shortcut
+                                && !terminal.keyboard_action_mode()
                                 && let Some(bytes) = key_bytes(
                                     &event.logical_key,
                                     event.text.as_deref(),
