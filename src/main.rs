@@ -604,6 +604,7 @@ fn main() -> Result<()> {
                                     terminal.application_keypad(),
                                     terminal.backarrow_sends_bs(),
                                     terminal.kitty_keyboard_flags(),
+                                    terminal.modify_other_keys_level(),
                                     (event.repeat && terminal.kitty_keyboard_flags() & 2 != 0)
                                         .then_some(2),
                                 )
@@ -858,6 +859,7 @@ fn key_bytes(
     application_keypad: bool,
     backarrow_sends_bs: bool,
     kitty_keyboard_flags: u8,
+    modify_other_keys_level: u8,
     event_type: Option<u8>,
 ) -> Option<Vec<u8>> {
     if kitty_keyboard_flags & 8 != 0
@@ -879,6 +881,39 @@ fn key_bytes(
         return Some(kitty_text_key_sequence(
             codepoint, modifier, event_type, text,
         ));
+    }
+    if kitty_keyboard_flags == 0 && modify_other_keys_level > 0 {
+        let modified = modifiers.shift_key()
+            || modifiers.alt_key()
+            || modifiers.control_key()
+            || modifiers.super_key();
+        let should_encode = modify_other_keys_level >= 2 && modified
+            || modify_other_keys_level == 1
+                && (modifiers.alt_key()
+                    || modifiers.super_key()
+                    || modifiers.control_key() && modifiers.shift_key());
+        if should_encode {
+            let code = match key {
+                Key::Character(character) => character
+                    .chars()
+                    .next()
+                    .filter(|character| !character.is_control())
+                    .map(|character| character as u32),
+                Key::Named(NamedKey::Escape) => Some(27),
+                Key::Named(NamedKey::Enter) => Some(13),
+                Key::Named(NamedKey::Tab) => Some(9),
+                Key::Named(NamedKey::Backspace) => Some(127),
+                _ => None,
+            };
+            if let Some(code) = code {
+                let modifier = 1
+                    + u8::from(modifiers.shift_key())
+                    + 2 * u8::from(modifiers.alt_key())
+                    + 4 * u8::from(modifiers.control_key())
+                    + 8 * u8::from(modifiers.super_key());
+                return Some(format!("\x1b[27;{modifier};{code}~").into_bytes());
+            }
+        }
     }
     if kitty_keyboard_flags & 1 != 0 {
         let keypad_code = match physical_key {

@@ -219,6 +219,7 @@ pub struct Terminal {
     g1_charset: CharacterSet,
     active_charset: u8,
     saved_dec_modes: Vec<(u16, bool)>,
+    modify_other_keys_level: u8,
 }
 
 impl Terminal {
@@ -304,6 +305,7 @@ impl Terminal {
             g1_charset: CharacterSet::Ascii,
             active_charset: 0,
             saved_dec_modes: Vec::new(),
+            modify_other_keys_level: 0,
         }
     }
 
@@ -400,6 +402,10 @@ impl Terminal {
 
     pub fn kitty_keyboard_flags(&self) -> u8 {
         self.kitty_keyboard_flags
+    }
+
+    pub fn modify_other_keys_level(&self) -> u8 {
+        self.modify_other_keys_level
     }
 
     pub fn backarrow_sends_bs(&self) -> bool {
@@ -1275,6 +1281,7 @@ impl Terminal {
         self.g1_charset = CharacterSet::Ascii;
         self.active_charset = 0;
         self.saved_dec_modes.clear();
+        self.modify_other_keys_level = 0;
         self.backarrow_sends_bs = false;
         self.focus_reporting = false;
         self.mouse_tracking_mode = 0;
@@ -2159,6 +2166,12 @@ impl Perform for Terminal {
                     self.selection = None;
                 }
             }
+            'm' if intermediates.contains(&b'>') && values.first() == Some(&4) => {
+                self.modify_other_keys_level = values.get(1).copied().unwrap_or(0).min(2) as u8;
+            }
+            'm' if intermediates.contains(&b'?') && values.first() == Some(&4) => self
+                .responses
+                .push(format!("\x1b[>4;{}m", self.modify_other_keys_level).into_bytes()),
             'm' => self.handle_sgr_params(params),
             '{' if intermediates.contains(&b'#') => {
                 if self.sgr_stack.len() < 10 {
