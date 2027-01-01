@@ -13,6 +13,7 @@
 - Added ISO 2022 ASCII, UK, and DEC Special Graphics designation and SI/SO switching.
 - Added a primary device-attributes reply to DECID (`ESC Z`).
 - Added save and restore of supported DEC private modes.
+- Added xterm icon-label and window-title reports.
 
 - Accepted `font_family` as an alias for the documented `font-family` config setting.
 
