@@ -15,6 +15,7 @@
 - Added application-cursor sequences for Home and End keys.
 - Added DEC cursor save/restore mode `CSI ?1048 h` / `CSI ?1048 l`.
 - Added DEC cursor blink mode `CSI ?12 h` / `CSI ?12 l` and DECRQM reporting.
+- Added DEC reverse-wrap mode `CSI ?45 h` / `CSI ?45 l`.
 - Added DECCOLM 80/132-column switching gated by DEC mode `?40`.
 - Added X10 mouse tracking mode `CSI ?9 h` / `CSI ?9 l` for button-press reports.
 - Added xterm alternate-scroll mode `CSI ?1007 h` / `CSI ?1007 l` for alternate-screen wheel input.
