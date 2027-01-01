@@ -61,6 +61,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Answers `CSI 18 t` with the current terminal grid size in rows and columns.
 - Answers `CSI 14 t` and `CSI 16 t` with window and cell dimensions in pixels.
 - Answers secondary device-attribute queries (`CSI > c`) with a generic VT100 identity.
+- Answers tertiary device-attribute queries (`CSI = c`) with a zeroed terminal-unit ID.
 
 ## Build and run
 
