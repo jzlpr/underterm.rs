@@ -20,6 +20,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Answers DECRQM mode queries (`CSI ? Ps $ p`) with set, reset, or unrecognized status replies.
 - Renders SGR italic, faint, conceal, overline, strikethrough, and double underline, alongside bold, underline, and inverse text.
 - Supports CSI insert, delete, erase, and scroll operations for characters and screen rows.
+- Supports ANSI insert mode (`CSI 4 h` / `CSI 4 l`) to shift existing text as new characters are typed.
 - Supports CSI REP (`CSI n b`) to repeat the previous printed character.
 - Honors DEC synchronized output (`?2026h` / `?2026l`) so full-screen redraws are presented together.
 - Supports DEC reverse video (`CSI ?5h` / `CSI ?5l`) for full-screen terminal applications.

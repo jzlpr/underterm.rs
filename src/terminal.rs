@@ -145,6 +145,7 @@ pub struct Terminal {
     synchronized_output: bool,
     reverse_video: bool,
     auto_wrap: bool,
+    insert_mode: bool,
     cursor_blink_phase: bool,
     cursor_shape: CursorShape,
     pub cursor_visible: bool,
@@ -193,6 +194,7 @@ impl Terminal {
             synchronized_output: false,
             reverse_video: false,
             auto_wrap: true,
+            insert_mode: false,
             cursor_blink_phase: true,
             cursor_shape: CursorShape::default(),
             cursor_visible: true,
@@ -950,6 +952,9 @@ impl Terminal {
             inverse: self.attributes.inverse,
             link_id: self.active_link,
         };
+        if self.insert_mode {
+            self.insert_characters(width);
+        }
         self.lines[self.cursor_row][self.cursor_column] = cell;
         if width == 2 && self.cursor_column + 1 < self.columns {
             self.lines[self.cursor_row][self.cursor_column + 1] = self.blank_cell();
@@ -1021,6 +1026,7 @@ impl Terminal {
         self.synchronized_output = false;
         self.reverse_video = false;
         self.auto_wrap = true;
+        self.insert_mode = false;
         self.origin_mode = false;
         self.scroll_top = 0;
         self.scroll_bottom = self.rows - 1;
@@ -1479,6 +1485,11 @@ impl Perform for Terminal {
                 }
                 if values.iter().any(|value| matches!(value, 47 | 1047 | 1049)) {
                     self.set_alternate_screen(action == 'h');
+                }
+            }
+            'h' | 'l' => {
+                if values.contains(&4) {
+                    self.insert_mode = action == 'h';
                 }
             }
             _ => {}
