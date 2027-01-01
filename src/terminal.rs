@@ -1810,7 +1810,7 @@ impl Perform for Terminal {
                     row.min(self.rows - 1)
                 };
             }
-            'r' => {
+            'r' if !intermediates.contains(&b'$') => {
                 let top = values
                     .first()
                     .copied()
@@ -1966,6 +1966,26 @@ impl Perform for Terminal {
                         }
                         self.selection = None;
                     }
+                }
+            }
+            'r' if intermediates.contains(&b'$') && values.len() >= 5 => {
+                let top = usize::from(values[0].max(1)).saturating_sub(1);
+                let left = usize::from(values[1].max(1)).saturating_sub(1);
+                let bottom = usize::from(values[2].max(1)).saturating_sub(1);
+                let right = usize::from(values[3].max(1)).saturating_sub(1);
+                if top <= bottom && left <= right && top < self.rows && left < self.columns {
+                    let saved_attributes = self.attributes;
+                    for row in top..=bottom.min(self.rows - 1) {
+                        for column in left..=right.min(self.columns - 1) {
+                            let mut cell = self.lines[row][column];
+                            self.attributes = attributes_from_cell(cell);
+                            self.handle_sgr(&values[4..]);
+                            apply_attributes_to_cell(&mut cell, self.attributes);
+                            self.lines[row][column] = cell;
+                        }
+                    }
+                    self.attributes = saved_attributes;
+                    self.selection = None;
                 }
             }
             'm' => self.handle_sgr_params(params),
@@ -2423,6 +2443,48 @@ impl Perform for Terminal {
 
 fn is_word_delimiter(character: char) -> bool {
     character.is_whitespace() || matches!(character, '(' | ')' | ',')
+}
+
+fn attributes_from_cell(cell: Cell) -> Attributes {
+    Attributes {
+        foreground: cell.foreground,
+        background: cell.background,
+        bold: cell.bold,
+        faint: cell.faint,
+        blink: cell.blink,
+        concealed: cell.concealed,
+        protected: cell.protected,
+        italic: cell.italic,
+        underline: cell.underline,
+        underline_style: cell.underline_style,
+        underline_color: cell.underline_color,
+        double_underline: cell.double_underline,
+        overline: cell.overline,
+        framed: cell.framed,
+        encircled: cell.encircled,
+        strikethrough: cell.strikethrough,
+        inverse: cell.inverse,
+    }
+}
+
+fn apply_attributes_to_cell(cell: &mut Cell, attributes: Attributes) {
+    cell.foreground = attributes.foreground;
+    cell.background = attributes.background;
+    cell.bold = attributes.bold;
+    cell.faint = attributes.faint;
+    cell.blink = attributes.blink;
+    cell.concealed = attributes.concealed;
+    cell.protected = attributes.protected;
+    cell.italic = attributes.italic;
+    cell.underline = attributes.underline;
+    cell.underline_style = attributes.underline_style;
+    cell.underline_color = attributes.underline_color;
+    cell.double_underline = attributes.double_underline;
+    cell.overline = attributes.overline;
+    cell.framed = attributes.framed;
+    cell.encircled = attributes.encircled;
+    cell.strikethrough = attributes.strikethrough;
+    cell.inverse = attributes.inverse;
 }
 
 fn is_default_blank(cell: Cell) -> bool {
