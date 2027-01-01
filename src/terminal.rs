@@ -1517,6 +1517,40 @@ impl Terminal {
         codes.join(";")
     }
 
+    fn handle_sgr_params(&mut self, params: &Params) {
+        if !params.iter().any(|group| group.len() > 1) {
+            let values: Vec<u16> = params
+                .iter()
+                .map(|group| group.first().copied().unwrap_or(0))
+                .collect();
+            self.handle_sgr(&values);
+            return;
+        }
+
+        let mut normalized = Vec::new();
+        for group in params {
+            let Some(&code) = group.first() else {
+                continue;
+            };
+            if matches!(code, 38 | 48 | 58) && group.len() > 1 {
+                normalized.push(code);
+                let mode = group[1];
+                normalized.push(mode);
+                match mode {
+                    5 if group.len() >= 3 => normalized.push(group[2]),
+                    2 if group.len() >= 5 => {
+                        let rgb_start = if group.len() >= 6 { 3 } else { 2 };
+                        normalized.extend_from_slice(&group[rgb_start..rgb_start + 3]);
+                    }
+                    _ => {}
+                }
+            } else {
+                normalized.push(code);
+            }
+        }
+        self.handle_sgr(&normalized);
+    }
+
     fn handle_sgr(&mut self, params: &[u16]) {
         if params.is_empty() {
             self.attributes = Attributes::default();
@@ -1831,7 +1865,7 @@ impl Perform for Terminal {
             'M' => self.delete_lines(first),
             'S' => self.scroll_screen_up(first),
             'T' => self.scroll_screen_down(first),
-            'm' => self.handle_sgr(&values),
+            'm' => self.handle_sgr_params(params),
             'p' if intermediates.contains(&b'!') => self.soft_reset(),
             'p' if intermediates.contains(&b'$') => {
                 let private = intermediates.contains(&b'?');
