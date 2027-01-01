@@ -92,6 +92,8 @@ fn main() -> Result<()> {
     );
     let (window_width, window_height) = renderer.window_size(settings.columns, settings.rows);
     let mut terminal = Terminal::new(settings.rows, settings.columns, settings.scrollback);
+    terminal.set_pixel_size(window_width, window_height);
+    terminal.set_cell_size(renderer.cell_size().0, renderer.cell_size().1);
     let mut shell = ShellPty::spawn(settings.rows, settings.columns, settings.shell.as_deref())
         .context("start shell in a PTY")?;
     let mut wheel_lines = settings.wheel_lines;
@@ -160,6 +162,7 @@ fn main() -> Result<()> {
                         }
                         WindowEvent::Focused(_) => {}
                         WindowEvent::Resized(size) => {
+                            terminal.set_pixel_size(size.width, size.height);
                             let (columns, rows) = renderer.grid_size(size.width, size.height);
                             terminal.resize(rows, columns);
                             let _ = shell.resize(rows, columns);
@@ -575,6 +578,8 @@ fn main() -> Result<()> {
                                 );
                             }
                             if font_changed || size_changed {
+                                terminal
+                                    .set_cell_size(renderer.cell_size().0, renderer.cell_size().1);
                                 let (width, height) =
                                     renderer.window_size(settings.columns, settings.rows);
                                 let _ = window.request_inner_size(PhysicalSize::new(width, height));
