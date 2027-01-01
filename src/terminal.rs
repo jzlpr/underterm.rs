@@ -1934,6 +1934,40 @@ impl Perform for Terminal {
                     self.selection = None;
                 }
             }
+            'v' if intermediates.contains(&b'$') && values.len() >= 8 => {
+                if values[4] == 0 && values[7] == 0 {
+                    let source_top = usize::from(values[0].max(1)).saturating_sub(1);
+                    let source_left = usize::from(values[1].max(1)).saturating_sub(1);
+                    let source_bottom = usize::from(values[2].max(1)).saturating_sub(1);
+                    let source_right = usize::from(values[3].max(1)).saturating_sub(1);
+                    let target_top = usize::from(values[5].max(1)).saturating_sub(1);
+                    let target_left = usize::from(values[6].max(1)).saturating_sub(1);
+                    if source_top <= source_bottom
+                        && source_left <= source_right
+                        && source_top < self.rows
+                        && source_left < self.columns
+                        && target_top < self.rows
+                        && target_left < self.columns
+                    {
+                        let source_bottom = source_bottom.min(self.rows - 1);
+                        let source_right = source_right.min(self.columns - 1);
+                        let height = (source_bottom - source_top + 1).min(self.rows - target_top);
+                        let width =
+                            (source_right - source_left + 1).min(self.columns - target_left);
+                        let copied: Vec<Vec<Cell>> = (0..height)
+                            .map(|row| {
+                                self.lines[source_top + row][source_left..source_left + width]
+                                    .to_vec()
+                            })
+                            .collect();
+                        for (row, cells) in copied.into_iter().enumerate() {
+                            self.lines[target_top + row][target_left..target_left + width]
+                                .copy_from_slice(&cells);
+                        }
+                        self.selection = None;
+                    }
+                }
+            }
             'm' => self.handle_sgr_params(params),
             'p' if intermediates.contains(&b'!') => self.soft_reset(),
             'p' if intermediates.contains(&b'$') => {
