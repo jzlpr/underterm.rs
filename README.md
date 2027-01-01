@@ -61,6 +61,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Sends Home and End as application-cursor sequences while DEC cursor-key mode is enabled.
 - Supports DEC cursor save/restore mode (`CSI ?1048 h` / `CSI ?1048 l`) for cursor position and text attributes.
 - Supports DEC cursor blink mode (`CSI ?12 h` / `CSI ?12 l`) and reports its state through DECRQM.
+- Supports DECCOLM 80/132-column switching (`CSI ?40 h`, then `CSI ?3 h/l`) and reports both mode states through DECRQM.
 - Supports default eight-column tab stops, custom stops (`ESC H`), and clearing stops (`CSI g`, `CSI 3g`).
 - Supports CSI CHT/CBT (`CSI n I` / `CSI n Z`) to move forward or backward between tab stops.
 - Supports DECST8C (`CSI ?5 W`) to restore tab stops every eight columns.
