@@ -2331,6 +2331,24 @@ impl Perform for Terminal {
             't' if values.first().copied() == Some(13) => {
                 self.window_position_report_pending = true;
             }
+            't' if values.first().copied() == Some(20) => {
+                let title = self.title.as_deref().unwrap_or("underterm.rs");
+                let title = title
+                    .chars()
+                    .filter(|character| !character.is_control())
+                    .collect::<String>();
+                self.responses
+                    .push(format!("\x1b]L{title}\x1b\\").into_bytes());
+            }
+            't' if values.first().copied() == Some(21) => {
+                let title = self.title.as_deref().unwrap_or("underterm.rs");
+                let title = title
+                    .chars()
+                    .filter(|character| !character.is_control())
+                    .collect::<String>();
+                self.responses
+                    .push(format!("\x1b]l{title}\x1b\\").into_bytes());
+            }
             't' if values.first().copied() == Some(19) => self
                 .responses
                 .push(format!("\x1b[9;{};{}t", self.rows, self.columns).into_bytes()),
