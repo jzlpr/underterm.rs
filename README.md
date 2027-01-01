@@ -73,6 +73,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports DEC left/right margin mode (`CSI ?69 h/l`) and DECSLRM (`CSI left;right s`).
 - Wraps output at the active right margin when DEC left/right margin mode is enabled.
 - Keeps tab, carriage return, line feed, reverse-wrap, and restored cursor positions within active horizontal margins.
+- Handles OSC 9 notifications by requesting window-manager attention.
 - Supports pixel-size window requests with `CSI 4;height;width t`.
 - Answers `CSI 11 t` with normal window state and `CSI 19 t` with screen rows and columns.
 - Supports DECCOLM 80/132-column switching (`CSI ?40 h`, then `CSI ?3 h/l`) and reports both mode states through DECRQM.

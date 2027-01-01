@@ -2109,6 +2109,10 @@ impl Perform for Terminal {
     }
 
     fn osc_dispatch(&mut self, params: &[&[u8]], _bell_terminated: bool) {
+        if params.first().is_some_and(|command| *command == b"9") {
+            self.bell_pending = true;
+            return;
+        }
         if params.first().is_some_and(|command| *command == b"22") {
             self.title_stack.push(self.title.clone());
             return;
