@@ -484,6 +484,7 @@ fn main() -> Result<()> {
                                     terminal.application_cursor_keys(),
                                     event.physical_key,
                                     terminal.application_keypad(),
+                                    terminal.backarrow_sends_bs(),
                                 )
                             {
                                 if let Err(error) = shell.write(&bytes) {
@@ -675,6 +676,7 @@ fn key_bytes(
     application_cursor_keys: bool,
     physical_key: PhysicalKey,
     application_keypad: bool,
+    backarrow_sends_bs: bool,
 ) -> Option<Vec<u8>> {
     if application_keypad {
         let keypad_sequence = match physical_key {
@@ -723,7 +725,7 @@ fn key_bytes(
 
     let sequence = match key {
         Key::Named(NamedKey::Enter) => Some("\r"),
-        Key::Named(NamedKey::Backspace) => Some("\x7f"),
+        Key::Named(NamedKey::Backspace) => Some(if backarrow_sends_bs { "\x08" } else { "\x7f" }),
         Key::Named(NamedKey::Tab) => Some("\t"),
         Key::Named(NamedKey::Escape) => Some("\x1b"),
         Key::Named(NamedKey::ArrowUp) => Some(if application_cursor_keys {

@@ -143,6 +143,7 @@ pub struct Terminal {
     search: Option<SearchState>,
     application_cursor_keys: bool,
     application_keypad: bool,
+    backarrow_sends_bs: bool,
     focus_reporting: bool,
     mouse_tracking_mode: u8,
     sgr_mouse_mode: bool,
@@ -195,6 +196,7 @@ impl Terminal {
             search: None,
             application_cursor_keys: false,
             application_keypad: false,
+            backarrow_sends_bs: false,
             focus_reporting: false,
             mouse_tracking_mode: 0,
             sgr_mouse_mode: false,
@@ -286,6 +288,10 @@ impl Terminal {
 
     pub fn application_keypad(&self) -> bool {
         self.application_keypad
+    }
+
+    pub fn backarrow_sends_bs(&self) -> bool {
+        self.backarrow_sends_bs
     }
 
     pub fn focus_reporting(&self) -> bool {
@@ -1048,6 +1054,7 @@ impl Terminal {
         self.cursor_shape = CursorShape::default();
         self.application_cursor_keys = false;
         self.application_keypad = false;
+        self.backarrow_sends_bs = false;
         self.focus_reporting = false;
         self.mouse_tracking_mode = 0;
         self.sgr_mouse_mode = false;
@@ -1091,6 +1098,7 @@ impl Terminal {
             6 => Some(self.origin_mode),
             7 => Some(self.auto_wrap),
             25 => Some(self.cursor_visible),
+            67 => Some(self.backarrow_sends_bs),
             47 | 1047 | 1049 => Some(self.saved_main_screen.is_some()),
             1000 => Some(self.mouse_tracking_mode == 1),
             1002 => Some(self.mouse_tracking_mode == 2),
@@ -1532,6 +1540,9 @@ impl Perform for Terminal {
             'h' | 'l' if intermediates.contains(&b'?') => {
                 if values.contains(&1) {
                     self.application_cursor_keys = action == 'h';
+                }
+                if values.contains(&67) {
+                    self.backarrow_sends_bs = action == 'h';
                 }
                 if values.contains(&1004) {
                     self.focus_reporting = action == 'h';
