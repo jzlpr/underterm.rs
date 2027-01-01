@@ -1916,6 +1916,24 @@ impl Perform for Terminal {
                     self.selection = None;
                 }
             }
+            '{' if intermediates.contains(&b'$') && values.len() >= 4 => {
+                let top = usize::from(values[0].max(1)).saturating_sub(1);
+                let left = usize::from(values[1].max(1)).saturating_sub(1);
+                let bottom = usize::from(values[2].max(1)).saturating_sub(1);
+                let right = usize::from(values[3].max(1)).saturating_sub(1);
+                if top <= bottom && left <= right && top < self.rows && left < self.columns {
+                    let mut blank = self.blank_cell();
+                    blank.protected = false;
+                    for row in top..=bottom.min(self.rows - 1) {
+                        for column in left..=right.min(self.columns - 1) {
+                            if !self.lines[row][column].protected {
+                                self.lines[row][column] = blank;
+                            }
+                        }
+                    }
+                    self.selection = None;
+                }
+            }
             'm' => self.handle_sgr_params(params),
             'p' if intermediates.contains(&b'!') => self.soft_reset(),
             'p' if intermediates.contains(&b'$') => {
