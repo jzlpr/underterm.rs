@@ -776,6 +776,12 @@ impl Terminal {
         }
     }
 
+    fn reset_tab_stops(&mut self) {
+        self.tab_stops = (0..self.columns)
+            .map(|column| column > 0 && column % 8 == 0)
+            .collect();
+    }
+
     fn tab_forward(&mut self) {
         self.cursor_column = self
             .tab_stops
@@ -1119,9 +1125,7 @@ impl Terminal {
         self.origin_mode = false;
         self.scroll_top = 0;
         self.scroll_bottom = self.rows - 1;
-        self.tab_stops = (0..self.columns)
-            .map(|column| column > 0 && column % 8 == 0)
-            .collect();
+        self.reset_tab_stops();
         self.last_printed_character = None;
         self.active_link = None;
         self.selection = None;
@@ -1608,6 +1612,9 @@ impl Perform for Terminal {
                 3 => self.tab_stops.fill(false),
                 _ => {}
             },
+            'W' if intermediates.contains(&b'?') && values.first().copied().unwrap_or(0) == 5 => {
+                self.reset_tab_stops();
+            }
             'q' if intermediates.contains(&b' ') => match values.first().copied().unwrap_or(0) {
                 0 | 1 => {
                     self.cursor_shape = CursorShape::Block;
