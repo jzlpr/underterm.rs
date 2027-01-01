@@ -120,6 +120,7 @@ pub struct Terminal {
     cursor_row: usize,
     cursor_column: usize,
     saved_cursor: (usize, usize),
+    last_printed_character: Option<char>,
     tab_stops: Vec<bool>,
     attributes: Attributes,
     responses: Vec<Vec<u8>>,
@@ -161,6 +162,7 @@ impl Terminal {
             cursor_row: 0,
             cursor_column: 0,
             saved_cursor: (0, 0),
+            last_printed_character: None,
             tab_stops: (0..columns)
                 .map(|column| column > 0 && column % 8 == 0)
                 .collect(),
@@ -1119,6 +1121,7 @@ impl Terminal {
 
 impl Perform for Terminal {
     fn print(&mut self, character: char) {
+        self.last_printed_character = Some(character);
         self.put_character(character);
     }
 
@@ -1216,6 +1219,13 @@ impl Perform for Terminal {
             'S' => self.scroll_screen_up(first),
             'T' => self.scroll_screen_down(first),
             'm' => self.handle_sgr(&values),
+            'b' => {
+                if let Some(character) = self.last_printed_character {
+                    for _ in 0..first {
+                        self.put_character(character);
+                    }
+                }
+            }
             'g' => match values.first().copied().unwrap_or(0) {
                 0 => self.tab_stops[self.cursor_column] = false,
                 3 => self.tab_stops.fill(false),
