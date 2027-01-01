@@ -14,6 +14,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Handles common cursor movement, erase, SGR colors (including indexed and true color), title changes, and cursor visibility.
 - Renders SGR italic, faint, conceal, overline, and strikethrough text, alongside bold, underline, and inverse text.
 - Supports CSI insert, delete, erase, and scroll operations for characters and screen rows.
+- Supports CSI REP (`CSI n b`) to repeat the previous printed character.
 - Honors DEC synchronized output (`?2026h` / `?2026l`) so full-screen redraws are presented together.
 - Supports DEC reverse video (`CSI ?5h` / `CSI ?5l`) for full-screen terminal applications.
 - Can blink the cursor at a configurable interval with `cursor-blink` and `cursor-blink-interval` settings.
