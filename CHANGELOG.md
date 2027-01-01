@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added a secondary device-attributes response for `CSI > c` queries.
 - Added `CSI 18 t` terminal grid-size reports.
 - Added ANSI newline mode (`CSI 20 h` / `CSI 20 l`).
 - Made CSI insert/delete-line operations respect active scroll margins.
