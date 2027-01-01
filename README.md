@@ -83,6 +83,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports DECERA (`CSI Pt;Pl;Pb;Pr $ z`) to erase rectangular screen areas.
 - Supports DECSERA (`CSI Pt;Pl;Pb;Pr $ {`) to erase rectangular areas while preserving protected cells.
 - Supports DECCRA (`CSI ... $ v`) to copy rectangles within the current screen page, including overlapping copies.
+- Supports DECCARA (`CSI Pt;Pl;Pb;Pr;Ps... $ r`) to apply SGR attributes to rectangular areas.
 - Supports pixel-size window requests with `CSI 4;height;width t`.
 - Answers `CSI 11 t` with normal window state and `CSI 19 t` with screen rows and columns.
 - Supports DECCOLM 80/132-column switching (`CSI ?40 h`, then `CSI ?3 h/l`) and reports both mode states through DECRQM.
