@@ -144,6 +144,13 @@ fn main() -> Result<()> {
                     match event {
                         WindowEvent::CloseRequested => target.exit(),
                         WindowEvent::ModifiersChanged(state) => modifiers = state.state(),
+                        WindowEvent::Focused(focused) if terminal.focus_reporting() => {
+                            let report: &[u8] = if focused { b"\x1b[I" } else { b"\x1b[O" };
+                            if let Err(error) = shell.write(report) {
+                                eprintln!("underterm.rs: could not report window focus: {error}");
+                            }
+                        }
+                        WindowEvent::Focused(_) => {}
                         WindowEvent::Resized(size) => {
                             let (columns, rows) = renderer.grid_size(size.width, size.height);
                             terminal.resize(rows, columns);

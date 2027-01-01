@@ -120,6 +120,7 @@ pub struct Terminal {
     active_link: Option<usize>,
     search: Option<SearchState>,
     application_cursor_keys: bool,
+    focus_reporting: bool,
     mouse_tracking_mode: u8,
     sgr_mouse_mode: bool,
     synchronized_output: bool,
@@ -156,6 +157,7 @@ impl Terminal {
             active_link: None,
             search: None,
             application_cursor_keys: false,
+            focus_reporting: false,
             mouse_tracking_mode: 0,
             sgr_mouse_mode: false,
             synchronized_output: false,
@@ -224,6 +226,10 @@ impl Terminal {
 
     pub fn application_cursor_keys(&self) -> bool {
         self.application_cursor_keys
+    }
+
+    pub fn focus_reporting(&self) -> bool {
+        self.focus_reporting
     }
 
     pub fn mouse_tracking_mode(&self) -> u8 {
@@ -1186,6 +1192,9 @@ impl Perform for Terminal {
             'h' | 'l' if intermediates.contains(&b'?') => {
                 if values.contains(&1) {
                     self.application_cursor_keys = action == 'h';
+                }
+                if values.contains(&1004) {
+                    self.focus_reporting = action == 'h';
                 }
                 for (value, mode) in [(1000, 1), (1002, 2), (1003, 3)] {
                     if values.contains(&value) {

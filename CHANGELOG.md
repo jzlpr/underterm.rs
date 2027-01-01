@@ -7,7 +7,7 @@
 - Added a Linux terminal window with CPU-rendered text, a PTY-backed shell, and automatic PTY resizing on Wayland and X11.
 - Added cursor movement, alternate-screen handling, title updates, cursor visibility, SGR colors (including indexed and true color), bold, italic, underline, inverse, faint, and strikethrough text.
 - Added CSI character and row insertion, deletion, erasure, scrolling, device status replies, cursor-position reports, and DECSCUSR cursor shapes.
-- Added DEC application cursor keys, mouse tracking reports, bracketed paste, and synchronized output with a recovery timeout.
+- Added DEC application cursor keys, mouse tracking and focus reports, bracketed paste, and synchronized output with a recovery timeout.
 - Added configurable scrollback, mouse-wheel and keyboard navigation, a draggable scrollbar, and soft-wrap reflow on window resize.
 - Added mouse text selection, double-click word selection, triple-click row selection, clipboard copy and paste, middle-click paste, and shell-quoted file drop.
 - Added incremental scrollback search, OSC 8 clickable links, and OSC 133 prompt navigation.
