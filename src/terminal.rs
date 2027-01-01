@@ -1024,70 +1024,76 @@ impl Terminal {
     }
 
     fn reflow(&mut self, columns: usize, rows: usize) {
-        let all_wrapped: Vec<bool> = self
-            .scrollback_wrapped
-            .iter()
-            .chain(self.line_wrapped.iter())
-            .copied()
-            .collect();
+        let all_wrapped = self.scrollback_wrapped.iter().chain(&self.line_wrapped);
+        let all_modes = self.scrollback_line_modes.iter().chain(&self.line_modes);
         let cursor_absolute_row = self.scrollback.len() + self.cursor_row;
-        let mut logical_lines: Vec<Vec<Cell>> = Vec::new();
+        let mut logical_lines: Vec<(Vec<Cell>, LineMode)> = Vec::new();
         let mut row_positions = Vec::new();
         let mut cursor_logical = (0, 0);
+        let mut continues = false;
 
-        for (row_index, (cells, wrapped)) in self
+        for (row_index, ((cells, &wrapped), &mode)) in self
             .scrollback
             .iter()
-            .chain(self.lines.iter())
-            .zip(all_wrapped.iter())
+            .chain(&self.lines)
+            .zip(all_wrapped)
+            .zip(all_modes)
             .enumerate()
         {
-            if row_index == 0 || !all_wrapped[row_index - 1] {
-                logical_lines.push(Vec::new());
+            // Keep each DEC-sized row intact, including the halves of double-height text.
+            if !continues || mode != LineMode::SingleWidth {
+                logical_lines.push((Vec::new(), mode));
             }
+            continues = wrapped && mode == LineMode::SingleWidth;
             let logical_index = logical_lines.len() - 1;
-            let logical = &mut logical_lines[logical_index];
+            let (logical, _) = &mut logical_lines[logical_index];
             row_positions.push((logical_index, logical.len()));
             if row_index == cursor_absolute_row {
                 cursor_logical = (logical_index, logical.len() + self.cursor_column);
             }
 
             let mut used = cells.len();
-            if !wrapped {
-                while used > 0 && is_default_blank(cells[used - 1]) {
-                    used -= 1;
+            if mode == LineMode::SingleWidth {
+                if !wrapped {
+                    while used > 0 && is_default_blank(cells[used - 1]) {
+                        used -= 1;
+                    }
+                }
+                if row_index == cursor_absolute_row {
+                    used = used.max(self.cursor_column + 1).min(cells.len());
                 }
             }
-            if row_index == cursor_absolute_row {
-                used = used.max(self.cursor_column + 1).min(cells.len());
-            }
             logical.extend_from_slice(&cells[..used]);
-        }
-        if logical_lines.is_empty() {
-            logical_lines.push(Vec::new());
         }
 
         let mut reflowed = Vec::new();
         let mut logical_starts = Vec::new();
         let mut cursor_reflowed_row = 0;
         let mut cursor_reflowed_column = 0;
-        for (logical_index, logical) in logical_lines.iter().enumerate() {
+        for (logical_index, (logical, mode)) in logical_lines.iter().enumerate() {
             let start_row = reflowed.len();
             logical_starts.push(start_row);
-            if logical.is_empty() {
-                reflowed.push((vec![Cell::default(); columns], false));
+            if *mode != LineMode::SingleWidth || logical.is_empty() {
+                let mut line = logical.clone();
+                line.resize(columns, Cell::default());
+                reflowed.push((line, false, *mode));
             } else {
                 for (segment_index, chunk) in logical.chunks(columns).enumerate() {
                     let mut line = vec![Cell::default(); columns];
                     line[..chunk.len()].copy_from_slice(chunk);
-                    reflowed.push((line, (segment_index + 1) * columns < logical.len()));
+                    reflowed.push((line, (segment_index + 1) * columns < logical.len(), *mode));
                 }
             }
             if logical_index == cursor_logical.0 {
                 let offset = cursor_logical.1;
-                let row_offset = (offset / columns).min(reflowed.len() - start_row - 1);
-                cursor_reflowed_row = start_row + row_offset;
-                cursor_reflowed_column = (offset % columns).min(columns - 1);
+                if *mode == LineMode::SingleWidth {
+                    let row_offset = (offset / columns).min(reflowed.len() - start_row - 1);
+                    cursor_reflowed_row = start_row + row_offset;
+                    cursor_reflowed_column = offset % columns;
+                } else {
+                    cursor_reflowed_row = start_row;
+                    cursor_reflowed_column = offset.min(columns.div_ceil(2) - 1);
+                }
             }
         }
 
@@ -1108,15 +1114,15 @@ impl Terminal {
         self.lines.clear();
         self.line_wrapped.clear();
         self.line_modes.clear();
-        for (index, (line, wrapped)) in reflowed.into_iter().enumerate() {
+        for (index, (line, wrapped, mode)) in reflowed.into_iter().enumerate() {
             if index < screen_start {
                 self.scrollback.push_back(line);
                 self.scrollback_wrapped.push_back(wrapped);
-                self.scrollback_line_modes.push_back(LineMode::SingleWidth);
+                self.scrollback_line_modes.push_back(mode);
             } else if index < screen_start + rows {
                 self.lines.push(line);
                 self.line_wrapped.push(wrapped);
-                self.line_modes.push(LineMode::SingleWidth);
+                self.line_modes.push(mode);
             }
         }
         while self.lines.len() < rows {
@@ -1129,7 +1135,10 @@ impl Terminal {
             .iter()
             .filter_map(|old_row| {
                 let (logical_index, offset) = row_positions.get(*old_row).copied()?;
-                let logical = logical_lines.get(logical_index)?;
+                let (logical, mode) = logical_lines.get(logical_index)?;
+                if *mode != LineMode::SingleWidth {
+                    return Some(logical_starts[logical_index]);
+                }
                 let row_count = logical.len().div_ceil(columns).max(1);
                 Some(logical_starts[logical_index] + (offset / columns).min(row_count - 1))
             })
