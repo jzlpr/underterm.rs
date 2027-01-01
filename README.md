@@ -63,6 +63,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports DEC cursor blink mode (`CSI ?12 h` / `CSI ?12 l`) and reports its state through DECRQM.
 - Supports DEC reverse-wrap mode (`CSI ?45 h` / `CSI ?45 l`) for backspace across soft-wrapped rows.
 - Supports UTF-8 extended mouse coordinates (`CSI ?1005 h` / `CSI ?1005 l`) when legacy mouse reports exceed the byte range.
+- Supports urxvt mouse reports (`CSI ?1015 h` / `CSI ?1015 l`) with decimal CSI coordinates.
 - Supports DECCOLM 80/132-column switching (`CSI ?40 h`, then `CSI ?3 h/l`) and reports both mode states through DECRQM.
 - Supports X10 mouse mode (`CSI ?9 h` / `CSI ?9 l`), reporting button presses without motion or release reports.
 - Supports xterm alternate-scroll mode (`CSI ?1007 h` / `CSI ?1007 l`) to send arrow keys for wheel input in the alternate screen.

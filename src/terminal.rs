@@ -168,6 +168,7 @@ pub struct Terminal {
     mouse_tracking_mode: u8,
     sgr_mouse_mode: bool,
     utf8_mouse_mode: bool,
+    urxvt_mouse_mode: bool,
     alternate_scroll_mode: bool,
     synchronized_output: bool,
     reverse_video: bool,
@@ -234,6 +235,7 @@ impl Terminal {
             mouse_tracking_mode: 0,
             sgr_mouse_mode: false,
             utf8_mouse_mode: false,
+            urxvt_mouse_mode: false,
             alternate_scroll_mode: false,
             synchronized_output: false,
             reverse_video: false,
@@ -369,6 +371,10 @@ impl Terminal {
 
     pub fn utf8_mouse_mode(&self) -> bool {
         self.utf8_mouse_mode
+    }
+
+    pub fn urxvt_mouse_mode(&self) -> bool {
+        self.urxvt_mouse_mode
     }
 
     pub fn alternate_scroll_mode(&self) -> bool {
@@ -1153,6 +1159,7 @@ impl Terminal {
         self.mouse_tracking_mode = 0;
         self.sgr_mouse_mode = false;
         self.utf8_mouse_mode = false;
+        self.urxvt_mouse_mode = false;
         self.alternate_scroll_mode = false;
         self.bracketed_paste = false;
         self.synchronized_output = false;
@@ -1206,6 +1213,7 @@ impl Terminal {
             1004 => Some(self.focus_reporting),
             1006 => Some(self.sgr_mouse_mode),
             1005 => Some(self.utf8_mouse_mode),
+            1015 => Some(self.urxvt_mouse_mode),
             1007 => Some(self.alternate_scroll_mode),
             2004 => Some(self.bracketed_paste),
             2026 => Some(self.synchronized_output),
@@ -1786,6 +1794,9 @@ impl Perform for Terminal {
                 }
                 if values.contains(&1005) {
                     self.utf8_mouse_mode = action == 'h';
+                }
+                if values.contains(&1015) {
+                    self.urxvt_mouse_mode = action == 'h';
                 }
                 if values.contains(&1007) {
                     self.alternate_scroll_mode = action == 'h';
