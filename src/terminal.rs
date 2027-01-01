@@ -14,6 +14,14 @@ pub enum CursorShape {
     Bar,
 }
 
+#[derive(Clone, Copy, Default)]
+enum CharacterSet {
+    #[default]
+    Ascii,
+    UnitedKingdom,
+    DecSpecialGraphics,
+}
+
 #[derive(Clone, Copy)]
 pub struct Cell {
     pub character: char,
@@ -207,6 +215,9 @@ pub struct Terminal {
     clipboard_query_requests: Vec<Vec<u8>>,
     kitty_keyboard_flags: u8,
     kitty_keyboard_stack: Vec<u8>,
+    g0_charset: CharacterSet,
+    g1_charset: CharacterSet,
+    active_charset: u8,
 }
 
 impl Terminal {
@@ -288,6 +299,9 @@ impl Terminal {
             clipboard_query_requests: Vec::new(),
             kitty_keyboard_flags: 0,
             kitty_keyboard_stack: Vec::new(),
+            g0_charset: CharacterSet::Ascii,
+            g1_charset: CharacterSet::Ascii,
+            active_charset: 0,
         }
     }
 
@@ -1255,6 +1269,9 @@ impl Terminal {
         self.application_keypad = false;
         self.kitty_keyboard_flags = 0;
         self.kitty_keyboard_stack.clear();
+        self.g0_charset = CharacterSet::Ascii;
+        self.g1_charset = CharacterSet::Ascii;
+        self.active_charset = 0;
         self.backarrow_sends_bs = false;
         self.focus_reporting = false;
         self.mouse_tracking_mode = 0;
@@ -1687,6 +1704,7 @@ impl Terminal {
 
 impl Perform for Terminal {
     fn print(&mut self, character: char) {
+        let character = self.translate_character(character);
         self.last_printed_character = Some(character);
         self.put_character(character);
     }
@@ -1696,6 +1714,8 @@ impl Perform for Terminal {
             self.wrap_pending = false;
         }
         match byte {
+            0x0e => self.active_charset = 1,
+            0x0f => self.active_charset = 0,
             b'\x07' => self.bell_pending = true,
             b'\x08' => {
                 if self.cursor_column > 0 {
@@ -2436,6 +2456,22 @@ impl Perform for Terminal {
 
     fn esc_dispatch(&mut self, intermediates: &[u8], _ignore: bool, byte: u8) {
         self.wrap_pending = false;
+        if intermediates.contains(&b'(') || intermediates.contains(&b')') {
+            let charset = match byte {
+                b'B' => Some(CharacterSet::Ascii),
+                b'A' => Some(CharacterSet::UnitedKingdom),
+                b'0' => Some(CharacterSet::DecSpecialGraphics),
+                _ => None,
+            };
+            if let Some(charset) = charset {
+                if intermediates.contains(&b'(') {
+                    self.g0_charset = charset;
+                } else {
+                    self.g1_charset = charset;
+                }
+            }
+            return;
+        }
         match byte {
             b'7' => {
                 self.saved_cursor = (self.cursor_row, self.cursor_column);
@@ -2557,6 +2593,55 @@ impl Perform for Terminal {
             if let Some(title) = params.get(1) {
                 self.title = Some(String::from_utf8_lossy(title).into_owned());
             }
+        }
+    }
+}
+
+impl Terminal {
+    fn translate_character(&self, character: char) -> char {
+        let charset = if self.active_charset == 0 {
+            self.g0_charset
+        } else {
+            self.g1_charset
+        };
+        match charset {
+            CharacterSet::Ascii => character,
+            CharacterSet::UnitedKingdom if character == '#' => '£',
+            CharacterSet::UnitedKingdom => character,
+            CharacterSet::DecSpecialGraphics => match character {
+                '`' => '◆',
+                'a' => '▒',
+                'b' => '␉',
+                'c' => '␌',
+                'd' => '␍',
+                'e' => '␊',
+                'f' => '°',
+                'g' => '±',
+                'h' => '␤',
+                'i' => '␋',
+                'j' => '┘',
+                'k' => '┐',
+                'l' => '┌',
+                'm' => '└',
+                'n' => '┼',
+                'o' => '⎺',
+                'p' => '⎻',
+                'q' => '─',
+                'r' => '⎼',
+                's' => '⎽',
+                't' => '├',
+                'u' => '┤',
+                'v' => '┴',
+                'w' => '┬',
+                'x' => '│',
+                'y' => '≤',
+                'z' => '≥',
+                '{' => 'π',
+                '|' => '≠',
+                '}' => '£',
+                '~' => '·',
+                _ => character,
+            },
         }
     }
 }
