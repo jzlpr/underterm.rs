@@ -1003,6 +1003,36 @@ impl Terminal {
         }
     }
 
+    fn soft_reset(&mut self) {
+        self.cursor_row = 0;
+        self.cursor_column = 0;
+        self.saved_cursor = (0, 0);
+        self.attributes = Attributes::default();
+        self.saved_attributes = Attributes::default();
+        self.cursor_visible = true;
+        self.cursor_blink_phase = true;
+        self.cursor_shape = CursorShape::default();
+        self.application_cursor_keys = false;
+        self.application_keypad = false;
+        self.focus_reporting = false;
+        self.mouse_tracking_mode = 0;
+        self.sgr_mouse_mode = false;
+        self.bracketed_paste = false;
+        self.synchronized_output = false;
+        self.reverse_video = false;
+        self.auto_wrap = true;
+        self.origin_mode = false;
+        self.scroll_top = 0;
+        self.scroll_bottom = self.rows - 1;
+        self.tab_stops = (0..self.columns)
+            .map(|column| column > 0 && column % 8 == 0)
+            .collect();
+        self.last_printed_character = None;
+        self.active_link = None;
+        self.selection = None;
+        self.view_offset = 0;
+    }
+
     fn clear_line_from_cursor(&mut self) {
         self.line_wrapped[self.cursor_row] = false;
         let blank = self.blank_cell();
@@ -1323,6 +1353,7 @@ impl Perform for Terminal {
             'S' => self.scroll_screen_up(first),
             'T' => self.scroll_screen_down(first),
             'm' => self.handle_sgr(&values),
+            'p' if intermediates.contains(&b'!') => self.soft_reset(),
             'b' => {
                 if let Some(character) = self.last_printed_character {
                     for _ in 0..first {
