@@ -1033,6 +1033,30 @@ impl Terminal {
         self.view_offset = 0;
     }
 
+    fn dec_mode_status(&self, mode: u16) -> u8 {
+        let enabled = match mode {
+            1 => Some(self.application_cursor_keys),
+            5 => Some(self.reverse_video),
+            6 => Some(self.origin_mode),
+            7 => Some(self.auto_wrap),
+            25 => Some(self.cursor_visible),
+            47 | 1047 | 1049 => Some(self.saved_main_screen.is_some()),
+            1000 => Some(self.mouse_tracking_mode == 1),
+            1002 => Some(self.mouse_tracking_mode == 2),
+            1003 => Some(self.mouse_tracking_mode == 3),
+            1004 => Some(self.focus_reporting),
+            1006 => Some(self.sgr_mouse_mode),
+            2004 => Some(self.bracketed_paste),
+            2026 => Some(self.synchronized_output),
+            _ => None,
+        };
+        match enabled {
+            Some(true) => 1,
+            Some(false) => 2,
+            None => 0,
+        }
+    }
+
     fn clear_line_from_cursor(&mut self) {
         self.line_wrapped[self.cursor_row] = false;
         let blank = self.blank_cell();
@@ -1354,6 +1378,15 @@ impl Perform for Terminal {
             'T' => self.scroll_screen_down(first),
             'm' => self.handle_sgr(&values),
             'p' if intermediates.contains(&b'!') => self.soft_reset(),
+            'p' if intermediates.contains(&b'$') => {
+                let private = intermediates.contains(&b'?');
+                for mode in values {
+                    let status = self.dec_mode_status(mode);
+                    let prefix = if private { "?" } else { "" };
+                    self.responses
+                        .push(format!("\x1b[{prefix}{mode};{status}$y").into_bytes());
+                }
+            }
             'b' => {
                 if let Some(character) = self.last_printed_character {
                     for _ in 0..first {
