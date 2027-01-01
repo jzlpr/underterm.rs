@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Preserved DEC line attributes during width reflow on the main screen and in scrollback.
+
 ## 0.4.0
 
 ### Added
