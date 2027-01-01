@@ -2132,10 +2132,19 @@ impl Perform for Terminal {
 
     fn unhook(&mut self) {
         if self.decrqss_active {
-            let response = if self.dcs_payload == b"m" {
-                format!("\x1bP1$r{}m\x1b\\", self.sgr_status_string())
-            } else {
-                "\x1bP0$r\x1b\\".to_owned()
+            let response = match self.dcs_payload.as_slice() {
+                b"m" => format!("\x1bP1$r{}m\x1b\\", self.sgr_status_string()),
+                b"r" => format!(
+                    "\x1bP1$r{};{}r\x1b\\",
+                    self.scroll_top + 1,
+                    self.scroll_bottom + 1
+                ),
+                b"s" => format!(
+                    "\x1bP1$r{};{}s\x1b\\",
+                    self.left_margin + 1,
+                    self.right_margin + 1
+                ),
+                _ => "\x1bP0$r\x1b\\".to_owned(),
             };
             self.responses.push(response.into_bytes());
         }
