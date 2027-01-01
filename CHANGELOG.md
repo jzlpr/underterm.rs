@@ -6,6 +6,7 @@
 
 - Added SGR framed (`51`) and encircled (`52`) text, reset by `54`.
 - Added SGR underline colors with indexed/RGB `58` and reset `59`.
+- Added DECST8C to restore default eight-column tab stops.
 - Added DEC backarrow mode to choose BS or DEL for Backspace.
 - Added a secondary device-attributes response for `CSI > c` queries.
 - Added tertiary device-attributes (`CSI = c`) with a zeroed DECRPTUI report.
