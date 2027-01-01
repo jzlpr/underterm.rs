@@ -191,7 +191,9 @@ impl Renderer {
                         cell.italic,
                     );
                 }
-                if !cell.concealed && (cell.underline || cell.link_id.is_some()) {
+                if !cell.concealed
+                    && (cell.underline || cell.double_underline || cell.link_id.is_some())
+                {
                     fill_rect(
                         pixels,
                         width,
@@ -202,6 +204,18 @@ impl Renderer {
                         1,
                         foreground,
                     );
+                    if cell.double_underline {
+                        fill_rect(
+                            pixels,
+                            width,
+                            height,
+                            left,
+                            top + self.cell_height.saturating_sub(4),
+                            self.cell_width,
+                            1,
+                            foreground,
+                        );
+                    }
                 }
                 if !cell.concealed && cell.overline {
                     fill_rect(
