@@ -63,6 +63,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports DEC cursor blink mode (`CSI ?12 h` / `CSI ?12 l`) and reports its state through DECRQM.
 - Supports DECCOLM 80/132-column switching (`CSI ?40 h`, then `CSI ?3 h/l`) and reports both mode states through DECRQM.
 - Supports X10 mouse mode (`CSI ?9 h` / `CSI ?9 l`), reporting button presses without motion or release reports.
+- Supports xterm alternate-scroll mode (`CSI ?1007 h` / `CSI ?1007 l`) to send arrow keys for wheel input in the alternate screen.
 - Supports default eight-column tab stops, custom stops (`ESC H`), and clearing stops (`CSI g`, `CSI 3g`).
 - Supports CSI CHT/CBT (`CSI n I` / `CSI n Z`) to move forward or backward between tab stops.
 - Supports DECST8C (`CSI ?5 W`) to restore tab stops every eight columns.

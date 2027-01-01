@@ -176,7 +176,23 @@ fn main() -> Result<()> {
                                     (position.y / 18.0) as f32
                                 }
                             };
-                            if terminal.mouse_tracking_mode() > 0 {
+                            if terminal.alternate_scroll_mode()
+                                && terminal.alternate_screen_active()
+                            {
+                                let count =
+                                    (delta.abs() * wheel_lines as f32).round().clamp(1.0, 16.0)
+                                        as usize;
+                                let sequence: &[u8] =
+                                    if delta > 0.0 { b"\x1b[A" } else { b"\x1b[B" };
+                                for _ in 0..count {
+                                    if let Err(error) = shell.write(sequence) {
+                                        eprintln!(
+                                            "underterm.rs: could not report alternate-screen scroll: {error}"
+                                        );
+                                        break;
+                                    }
+                                }
+                            } else if terminal.mouse_tracking_mode() > 0 {
                                 let button = if delta > 0.0 { 64 } else { 65 };
                                 let (row, column) = renderer.cell_at(
                                     pointer_position.0,
