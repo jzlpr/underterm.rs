@@ -16,6 +16,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports CSI horizontal and vertical relative cursor positioning (`CSI Ps a` / `CSI Ps e`).
 - Saves and restores cursor position and SGR text attributes with `ESC 7/8` or `CSI s/u`.
 - Supports DECALN (`ESC # 8`) to fill the screen with `E` test characters.
+- Supports DECSTR (`CSI ! p`) to reset terminal modes and text styling without clearing the screen.
 - Renders SGR italic, faint, conceal, overline, strikethrough, and double underline, alongside bold, underline, and inverse text.
 - Supports CSI insert, delete, erase, and scroll operations for characters and screen rows.
 - Supports CSI REP (`CSI n b`) to repeat the previous printed character.
