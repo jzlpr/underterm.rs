@@ -26,6 +26,7 @@
 - Added DECRQM status replies for ANSI insert and newline modes.
 - Added DEC left/right margin mode and DECSLRM horizontal margin setting.
 - Made output wrap and pending-wrap behavior respect the active horizontal margins.
+- Applied horizontal margins to tab, carriage return, line feed, reverse-wrap, and cursor restoration.
 - Added pixel-size window requests with `CSI 4;height;width t`.
 - Added window-state (`CSI 11 t`) and screen-size (`CSI 19 t`) reports.
 - Added DECCOLM 80/132-column switching gated by DEC mode `?40`.
