@@ -8,6 +8,7 @@
 - Added cursor movement, alternate-screen handling, title updates, cursor visibility, SGR colors (including indexed and true color), bold, italic, underline, inverse, faint, conceal, and strikethrough text.
 - Added default and custom horizontal tab stops, including terminal sequences to set and clear them.
 - Added SGR overline styling (`53` to enable and `55` to disable).
+- Added DEC reverse video mode (`CSI ?5h` / `CSI ?5l`).
 - Added CSI character and row insertion, deletion, erasure, scrolling, device status replies, cursor-position reports, and DECSCUSR cursor shapes.
 - Added DEC application cursor keys, mouse tracking and focus reports, bracketed paste, and synchronized output with a recovery timeout.
 - Added configurable scrollback, mouse-wheel and keyboard navigation, a draggable scrollbar, and soft-wrap reflow on window resize.

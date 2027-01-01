@@ -15,6 +15,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Renders SGR italic, faint, conceal, overline, and strikethrough text, alongside bold, underline, and inverse text.
 - Supports CSI insert, delete, erase, and scroll operations for characters and screen rows.
 - Honors DEC synchronized output (`?2026h` / `?2026l`) so full-screen redraws are presented together.
+- Supports DEC reverse video (`CSI ?5h` / `CSI ?5l`) for full-screen terminal applications.
 - Can blink the cursor at a configurable interval with `cursor-blink` and `cursor-blink-interval` settings.
 - Supports block, underline, and bar cursor shapes through `cursor-shape`; terminal applications can also select a shape with DECSCUSR (`CSI Ps SP q`).
 - Supports the alternate screen used by many full-screen terminal programs.
