@@ -203,6 +203,7 @@ pub struct Terminal {
     sgr_stack: Vec<Attributes>,
     window_position_report_pending: bool,
     clipboard_set_requests: Vec<Vec<u8>>,
+    clipboard_query_requests: Vec<Vec<u8>>,
 }
 
 impl Terminal {
@@ -281,6 +282,7 @@ impl Terminal {
             sgr_stack: Vec::new(),
             window_position_report_pending: false,
             clipboard_set_requests: Vec::new(),
+            clipboard_query_requests: Vec::new(),
         }
     }
 
@@ -776,6 +778,10 @@ impl Terminal {
 
     pub fn drain_clipboard_set_requests(&mut self) -> Vec<Vec<u8>> {
         std::mem::take(&mut self.clipboard_set_requests)
+    }
+
+    pub fn drain_clipboard_query_requests(&mut self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut self.clipboard_query_requests)
     }
 
     pub fn take_bell(&mut self) -> bool {
@@ -2446,11 +2452,12 @@ impl Perform for Terminal {
 
     fn osc_dispatch(&mut self, params: &[&[u8]], _bell_terminated: bool) {
         if params.first().is_some_and(|command| *command == b"52") {
-            if params
-                .get(2)
-                .is_some_and(|payload| !payload.is_empty() && *payload != b"?")
-            {
-                self.clipboard_set_requests.push(params[2].to_vec());
+            if let (Some(selection), Some(payload)) = (params.get(1), params.get(2)) {
+                if *payload == b"?" {
+                    self.clipboard_query_requests.push(selection.to_vec());
+                } else if !payload.is_empty() {
+                    self.clipboard_set_requests.push(payload.to_vec());
+                }
             }
             return;
         }
