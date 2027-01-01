@@ -206,6 +206,7 @@ fn main() -> Result<()> {
                                     modifiers,
                                     false,
                                     terminal.sgr_mouse_mode(),
+                                    terminal.utf8_mouse_mode(),
                                 );
                                 if let Err(error) = shell.write(&bytes) {
                                     eprintln!(
@@ -244,6 +245,7 @@ fn main() -> Result<()> {
                                     modifiers,
                                     false,
                                     terminal.sgr_mouse_mode(),
+                                    terminal.utf8_mouse_mode(),
                                 );
                                 if let Err(error) = shell.write(&bytes) {
                                     eprintln!(
@@ -321,6 +323,7 @@ fn main() -> Result<()> {
                                     modifiers,
                                     state == ElementState::Released,
                                     terminal.sgr_mouse_mode(),
+                                    terminal.utf8_mouse_mode(),
                                 );
                                 if let Err(error) = shell.write(&bytes) {
                                     eprintln!(
@@ -908,6 +911,7 @@ fn mouse_report(
     modifiers: ModifiersState,
     release: bool,
     sgr: bool,
+    utf8: bool,
 ) -> Vec<u8> {
     let mut code = if release && !sgr { 3 } else { button };
     if modifiers.shift_key() {
@@ -923,13 +927,17 @@ fn mouse_report(
         let terminator = if release { 'm' } else { 'M' };
         format!("\x1b[<{code};{};{}{terminator}", column + 1, row + 1).into_bytes()
     } else {
-        vec![
-            0x1b,
-            b'[',
-            b'M',
-            code.saturating_add(32),
-            column.saturating_add(33).min(255) as u8,
-            row.saturating_add(33).min(255) as u8,
-        ]
+        let mut bytes = vec![0x1b, b'[', b'M', code.saturating_add(32)];
+        for coordinate in [column, row] {
+            let value = coordinate.saturating_add(33);
+            if utf8 {
+                let character = char::from_u32(value.min(0x10ffff) as u32).unwrap_or('\u{fffd}');
+                let mut encoded = [0; 4];
+                bytes.extend_from_slice(character.encode_utf8(&mut encoded).as_bytes());
+            } else {
+                bytes.push(value.min(255) as u8);
+            }
+        }
+        bytes
     }
 }
