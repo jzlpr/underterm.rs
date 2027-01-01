@@ -4,6 +4,7 @@
 
 ### Added
 
+- Made CSI insert/delete-line operations respect active scroll margins.
 - Added blinking text with SGR `5`/`6` and reset `25`.
 - Added `CSI 3 J` to clear scrollback while preserving the visible screen.
 - Added RIS (`ESC c`) to reset terminal state and clear screen history.
