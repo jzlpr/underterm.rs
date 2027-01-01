@@ -70,6 +70,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Sends xterm Ctrl-function sequences for F25 through F35.
 - Supports DEC application keypad mode (`CSI ?66 h` / `CSI ?66 l`) and reports it through DECRQM.
 - Reports ANSI insert mode (`CSI 4 $ p`) and newline mode (`CSI 20 $ p`) through DECRQM.
+- Supports DEC left/right margin mode (`CSI ?69 h/l`) and DECSLRM (`CSI left;right s`).
 - Supports pixel-size window requests with `CSI 4;height;width t`.
 - Answers `CSI 11 t` with normal window state and `CSI 19 t` with screen rows and columns.
 - Supports DECCOLM 80/132-column switching (`CSI ?40 h`, then `CSI ?3 h/l`) and reports both mode states through DECRQM.

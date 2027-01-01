@@ -140,6 +140,9 @@ pub struct Terminal {
     scroll_top: usize,
     scroll_bottom: usize,
     origin_mode: bool,
+    left_right_margin_mode: bool,
+    left_margin: usize,
+    right_margin: usize,
     scrollback_limit: usize,
     lines: Vec<Vec<Cell>>,
     line_wrapped: Vec<bool>,
@@ -207,6 +210,9 @@ impl Terminal {
             scroll_top: 0,
             scroll_bottom: rows - 1,
             origin_mode: false,
+            left_right_margin_mode: false,
+            left_margin: 0,
+            right_margin: columns - 1,
             scrollback_limit,
             lines: vec![vec![Cell::default(); columns]; rows],
             line_wrapped: vec![false; rows],
@@ -756,6 +762,8 @@ impl Terminal {
         self.selection = None;
         let rows = rows.max(1);
         let columns = columns.max(1);
+        self.left_margin = 0;
+        self.right_margin = columns - 1;
         let had_full_scroll_region = self.scroll_top == 0 && self.scroll_bottom + 1 == self.rows;
         self.scroll_top = self.scroll_top.min(rows - 1);
         self.scroll_bottom = if had_full_scroll_region {
@@ -1182,6 +1190,9 @@ impl Terminal {
         self.insert_mode = false;
         self.newline_mode = false;
         self.origin_mode = false;
+        self.left_right_margin_mode = false;
+        self.left_margin = 0;
+        self.right_margin = self.columns - 1;
         self.scroll_top = 0;
         self.scroll_bottom = self.rows - 1;
         self.reset_tab_stops();
@@ -1220,6 +1231,7 @@ impl Terminal {
             25 => Some(self.cursor_visible),
             67 => Some(self.backarrow_sends_bs),
             66 => Some(self.application_keypad),
+            69 => Some(self.left_right_margin_mode),
             47 | 1047 | 1049 => Some(self.saved_main_screen.is_some()),
             1000 => Some(self.mouse_tracking_mode == 1),
             1002 => Some(self.mouse_tracking_mode == 2),
@@ -1536,9 +1548,22 @@ impl Perform for Terminal {
                 };
                 self.cursor_row = (self.cursor_row + first).min(bottom);
             }
-            'C' => self.cursor_column = (self.cursor_column + first).min(self.columns - 1),
-            'a' => self.cursor_column = (self.cursor_column + first).min(self.columns - 1),
-            'D' => self.cursor_column = self.cursor_column.saturating_sub(first),
+            'C' | 'a' => {
+                let right = if self.left_right_margin_mode {
+                    self.right_margin
+                } else {
+                    self.columns - 1
+                };
+                self.cursor_column = (self.cursor_column + first).min(right);
+            }
+            'D' => {
+                let left = if self.left_right_margin_mode {
+                    self.left_margin
+                } else {
+                    0
+                };
+                self.cursor_column = self.cursor_column.saturating_sub(first).max(left);
+            }
             'E' => {
                 let bottom = if self.origin_mode {
                     self.scroll_bottom
@@ -1554,7 +1579,12 @@ impl Perform for Terminal {
                 self.cursor_column = 0;
             }
             'G' | '`' => {
-                self.cursor_column = first.saturating_sub(1).min(self.columns - 1);
+                let column = first.saturating_sub(1);
+                self.cursor_column = if self.left_right_margin_mode {
+                    column.max(self.left_margin).min(self.right_margin)
+                } else {
+                    column.min(self.columns - 1)
+                };
             }
             'H' | 'f' => {
                 let row = values
@@ -1575,7 +1605,14 @@ impl Perform for Terminal {
                 } else {
                     row.saturating_sub(1).min(self.rows - 1)
                 };
-                self.cursor_column = column.saturating_sub(1).min(self.columns - 1);
+                self.cursor_column = if self.left_right_margin_mode {
+                    self.left_margin
+                        + column
+                            .saturating_sub(1)
+                            .min(self.right_margin - self.left_margin)
+                } else {
+                    column.saturating_sub(1).min(self.columns - 1)
+                };
             }
             'd' => {
                 let row = first.saturating_sub(1);
@@ -1738,8 +1775,23 @@ impl Perform for Terminal {
                 self.attributes.protected = values.first().copied() == Some(1);
             }
             's' => {
-                self.saved_cursor = (self.cursor_row, self.cursor_column);
-                self.saved_attributes = self.attributes;
+                if self.left_right_margin_mode && values.len() >= 2 {
+                    let left = usize::from(values[0].max(1));
+                    let right = if values[1] == 0 {
+                        self.columns
+                    } else {
+                        usize::from(values[1])
+                    };
+                    if left < right && right <= self.columns {
+                        self.left_margin = left - 1;
+                        self.right_margin = right - 1;
+                        self.cursor_row = if self.origin_mode { self.scroll_top } else { 0 };
+                        self.cursor_column = self.left_margin;
+                    }
+                } else {
+                    self.saved_cursor = (self.cursor_row, self.cursor_column);
+                    self.saved_attributes = self.attributes;
+                }
             }
             'u' => {
                 self.cursor_row = self.saved_cursor.0.min(self.rows - 1);
@@ -1813,6 +1865,12 @@ impl Perform for Terminal {
                 }
                 if values.contains(&66) {
                     self.application_keypad = action == 'h';
+                }
+                if values.contains(&69) {
+                    self.left_right_margin_mode = action == 'h';
+                    self.left_margin = 0;
+                    self.right_margin = self.columns - 1;
+                    self.cursor_column = 0;
                 }
                 if values.contains(&1004) {
                     self.focus_reporting = action == 'h';
