@@ -15,6 +15,7 @@
 - Added save and restore of supported DEC private modes.
 - Added xterm icon-label and window-title reports.
 - Added xterm `modifyOtherKeys` modes and key encoding for modified characters and control keys.
+- Added G2/G3 charset designation, locking shifts, and single shifts.
 - Accepted `font_family` as an alias for the documented `font-family` config setting.
 
 ## 0.2.0
