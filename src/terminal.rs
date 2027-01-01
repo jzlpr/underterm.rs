@@ -25,6 +25,7 @@ pub struct Cell {
     pub protected: bool,
     pub italic: bool,
     pub underline: bool,
+    pub underline_color: Option<u32>,
     pub double_underline: bool,
     pub overline: bool,
     pub framed: bool,
@@ -73,6 +74,7 @@ impl Default for Cell {
             protected: false,
             italic: false,
             underline: false,
+            underline_color: None,
             double_underline: false,
             overline: false,
             framed: false,
@@ -95,6 +97,7 @@ struct Attributes {
     protected: bool,
     italic: bool,
     underline: bool,
+    underline_color: Option<u32>,
     double_underline: bool,
     overline: bool,
     framed: bool,
@@ -115,6 +118,7 @@ impl Default for Attributes {
             protected: false,
             italic: false,
             underline: false,
+            underline_color: None,
             double_underline: false,
             overline: false,
             framed: false,
@@ -920,6 +924,7 @@ impl Terminal {
             protected: self.attributes.protected,
             italic: self.attributes.italic,
             underline: self.attributes.underline,
+            underline_color: self.attributes.underline_color,
             double_underline: self.attributes.double_underline,
             overline: self.attributes.overline,
             framed: self.attributes.framed,
@@ -1019,6 +1024,7 @@ impl Terminal {
             protected: self.attributes.protected,
             italic: self.attributes.italic,
             underline: self.attributes.underline,
+            underline_color: self.attributes.underline_color,
             double_underline: self.attributes.double_underline,
             overline: self.attributes.overline,
             framed: self.attributes.framed,
@@ -1358,6 +1364,7 @@ impl Terminal {
                     self.attributes.underline = false;
                     self.attributes.double_underline = false;
                 }
+                59 => self.attributes.underline_color = None,
                 25 => self.attributes.blink = false,
                 55 => self.attributes.overline = false,
                 54 => {
@@ -1372,8 +1379,8 @@ impl Terminal {
                 49 => self.attributes.background = DEFAULT_BG,
                 90..=97 => self.attributes.foreground = ansi_color(params[index] - 90, true),
                 100..=107 => self.attributes.background = ansi_color(params[index] - 100, true),
-                38 | 48 if index + 1 < params.len() => {
-                    let is_foreground = params[index] == 38;
+                38 | 48 | 58 if index + 1 < params.len() => {
+                    let color_kind = params[index];
                     let color = match params[index + 1] {
                         5 if index + 2 < params.len() => {
                             index += 2;
@@ -1389,10 +1396,11 @@ impl Terminal {
                         _ => None,
                     };
                     if let Some(color) = color {
-                        if is_foreground {
-                            self.attributes.foreground = color;
-                        } else {
-                            self.attributes.background = color;
+                        match color_kind {
+                            38 => self.attributes.foreground = color,
+                            48 => self.attributes.background = color,
+                            58 => self.attributes.underline_color = Some(color),
+                            _ => {}
                         }
                     }
                 }
@@ -1843,6 +1851,7 @@ fn is_default_blank(cell: Cell) -> bool {
         && !cell.protected
         && !cell.italic
         && !cell.underline
+        && cell.underline_color.is_none()
         && !cell.double_underline
         && !cell.overline
         && !cell.framed
