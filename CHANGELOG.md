@@ -4,6 +4,8 @@
 
 ### Added
 
+- Added Kitty keyboard protocol mode push/pop and flag queries.
+
 - Accepted `font_family` as an alias for the documented `font-family` config setting.
 
 - Added SGR framed (`51`) and encircled (`52`) text, reset by `54`.
