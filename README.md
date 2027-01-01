@@ -106,6 +106,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Answers secondary device-attribute queries (`CSI > c`) with a generic VT100 identity.
 - Answers tertiary device-attribute queries (`CSI = c`) with a zeroed terminal-unit ID.
 - Supports Kitty keyboard protocol mode push/pop and current-flag queries (`CSI > u`, `CSI < u`, `CSI ? u`).
+- Encodes Escape and modified printable keys with Kitty `CSI u` sequences when disambiguation is enabled.
 
 ## Build and run
 

@@ -586,6 +586,7 @@ fn main() -> Result<()> {
                                     event.physical_key,
                                     terminal.application_keypad(),
                                     terminal.backarrow_sends_bs(),
+                                    terminal.kitty_keyboard_flags(),
                                 )
                             {
                                 if let Err(error) = shell.write(&bytes) {
@@ -837,7 +838,26 @@ fn key_bytes(
     physical_key: PhysicalKey,
     application_keypad: bool,
     backarrow_sends_bs: bool,
+    kitty_keyboard_flags: u8,
 ) -> Option<Vec<u8>> {
+    if kitty_keyboard_flags & 1 != 0 {
+        if matches!(key, Key::Named(NamedKey::Escape)) {
+            return Some(b"\x1b[27u".to_vec());
+        }
+        if (modifiers.alt_key() || modifiers.control_key() || modifiers.super_key())
+            && let Key::Character(character) = key
+            && let Some(codepoint) = character.chars().next()
+            && !codepoint.is_control()
+        {
+            let codepoint = codepoint.to_lowercase().next().unwrap_or(codepoint) as u32;
+            let modifier = 1
+                + u8::from(modifiers.shift_key())
+                + 2 * u8::from(modifiers.alt_key())
+                + 4 * u8::from(modifiers.control_key())
+                + 8 * u8::from(modifiers.super_key());
+            return Some(format!("\x1b[{codepoint};{modifier}u").into_bytes());
+        }
+    }
     if application_keypad {
         let keypad_sequence = match physical_key {
             PhysicalKey::Code(KeyCode::Numpad0) => Some("\x1b[Op"),
