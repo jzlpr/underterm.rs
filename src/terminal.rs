@@ -22,6 +22,15 @@ enum CharacterSet {
     DecSpecialGraphics,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum LineMode {
+    #[default]
+    SingleWidth,
+    DoubleWidth,
+    DoubleHeightTop,
+    DoubleHeightBottom,
+}
+
 #[derive(Clone, Copy)]
 pub struct Cell {
     pub character: char,
@@ -159,11 +168,14 @@ pub struct Terminal {
     scrollback_limit: usize,
     lines: Vec<Vec<Cell>>,
     line_wrapped: Vec<bool>,
+    line_modes: Vec<LineMode>,
     scrollback: VecDeque<Vec<Cell>>,
     scrollback_wrapped: VecDeque<bool>,
+    scrollback_line_modes: VecDeque<LineMode>,
     prompt_marks: VecDeque<usize>,
     view_offset: usize,
     saved_main_screen: Option<(Vec<Vec<Cell>>, Vec<bool>, usize, usize, Attributes)>,
+    saved_main_line_modes: Option<Vec<LineMode>>,
     cursor_row: usize,
     cursor_column: usize,
     saved_cursor: (usize, usize),
@@ -245,11 +257,14 @@ impl Terminal {
             scrollback_limit,
             lines: vec![vec![Cell::default(); columns]; rows],
             line_wrapped: vec![false; rows],
+            line_modes: vec![LineMode::SingleWidth; rows],
             scrollback: VecDeque::new(),
             scrollback_wrapped: VecDeque::new(),
+            scrollback_line_modes: VecDeque::new(),
             prompt_marks: VecDeque::new(),
             view_offset: 0,
             saved_main_screen: None,
+            saved_main_line_modes: None,
             cursor_row: 0,
             cursor_column: 0,
             saved_cursor: (0, 0),
@@ -374,6 +389,21 @@ impl Terminal {
             self.scrollback[line][column]
         } else {
             self.lines[line - self.scrollback.len()][column]
+        }
+    }
+
+    pub fn line_mode(&self, row: usize) -> LineMode {
+        let line = self.scrollback.len() + row - self.view_offset;
+        if line < self.scrollback.len() {
+            self.scrollback_line_modes
+                .get(line)
+                .copied()
+                .unwrap_or_default()
+        } else {
+            self.line_modes
+                .get(line - self.scrollback.len())
+                .copied()
+                .unwrap_or_default()
         }
     }
 
@@ -759,6 +789,7 @@ impl Terminal {
         while self.scrollback.len() > self.scrollback_limit {
             self.scrollback.pop_front();
             self.scrollback_wrapped.pop_front();
+            self.scrollback_line_modes.pop_front();
             while self.prompt_marks.front() == Some(&0) {
                 self.prompt_marks.pop_front();
             }
@@ -913,15 +944,19 @@ impl Terminal {
             self.lines
                 .extend((self.rows..rows).map(|_| vec![Cell::default(); columns]));
             self.line_wrapped.extend((self.rows..rows).map(|_| false));
+            self.line_modes
+                .extend((self.rows..rows).map(|_| LineMode::SingleWidth));
         } else if rows < self.rows {
             let remove = self.rows - rows;
             for _ in 0..remove {
                 if !self.lines.is_empty() {
                     let line = self.lines.remove(0);
                     let wrapped = self.line_wrapped.remove(0);
+                    let line_mode = self.line_modes.remove(0);
                     if self.saved_main_screen.is_none() {
                         self.scrollback.push_back(line);
                         self.scrollback_wrapped.push_back(wrapped);
+                        self.scrollback_line_modes.push_back(line_mode);
                     }
                 }
             }
@@ -935,6 +970,9 @@ impl Terminal {
                     .extend((main_screen.len()..rows).map(|_| vec![Cell::default(); columns]));
                 main_wrapped.extend((main_wrapped.len()..rows).map(|_| false));
             }
+        }
+        if let Some(main_modes) = &mut self.saved_main_line_modes {
+            main_modes.resize(rows, LineMode::SingleWidth);
         }
         self.trim_scrollback();
         self.view_offset = self.view_offset.min(self.scrollback.len());
@@ -1066,20 +1104,25 @@ impl Terminal {
 
         self.scrollback.clear();
         self.scrollback_wrapped.clear();
+        self.scrollback_line_modes.clear();
         self.lines.clear();
         self.line_wrapped.clear();
+        self.line_modes.clear();
         for (index, (line, wrapped)) in reflowed.into_iter().enumerate() {
             if index < screen_start {
                 self.scrollback.push_back(line);
                 self.scrollback_wrapped.push_back(wrapped);
+                self.scrollback_line_modes.push_back(LineMode::SingleWidth);
             } else if index < screen_start + rows {
                 self.lines.push(line);
                 self.line_wrapped.push(wrapped);
+                self.line_modes.push(LineMode::SingleWidth);
             }
         }
         while self.lines.len() < rows {
             self.lines.push(vec![Cell::default(); columns]);
             self.line_wrapped.push(false);
+            self.line_modes.push(LineMode::SingleWidth);
         }
         self.prompt_marks = self
             .prompt_marks
@@ -1196,16 +1239,23 @@ impl Terminal {
     }
 
     fn put_character(&mut self, character: char) {
-        let left = if self.left_right_margin_mode {
+        let line_mode = self.line_modes[self.cursor_row];
+        let double_width = line_mode != LineMode::SingleWidth;
+        let left = if double_width {
+            0
+        } else if self.left_right_margin_mode {
             self.left_margin
         } else {
             0
         };
-        let right = if self.left_right_margin_mode {
+        let right = if double_width {
+            self.columns.div_ceil(2) - 1
+        } else if self.left_right_margin_mode {
             self.right_margin
         } else {
             self.columns - 1
         };
+        self.cursor_column = self.cursor_column.min(right);
         let width = UnicodeWidthChar::width(character)
             .unwrap_or(1)
             .max(1)
@@ -1276,6 +1326,7 @@ impl Terminal {
                 }
                 self.scrollback.push_back(self.lines[0].clone());
                 self.scrollback_wrapped.push_back(self.line_wrapped[0]);
+                self.scrollback_line_modes.push_back(self.line_modes[0]);
                 self.trim_scrollback();
                 self.view_offset = self.view_offset.min(self.scrollback.len());
             }
@@ -1292,6 +1343,10 @@ impl Terminal {
                 vec![vec![Cell::default(); self.columns]; self.rows],
             );
             let main_wrapped = std::mem::replace(&mut self.line_wrapped, vec![false; self.rows]);
+            self.saved_main_line_modes = Some(std::mem::replace(
+                &mut self.line_modes,
+                vec![LineMode::SingleWidth; self.rows],
+            ));
             self.saved_main_screen = Some((
                 main_screen,
                 main_wrapped,
@@ -1308,6 +1363,10 @@ impl Terminal {
             {
                 self.lines = main_screen;
                 self.line_wrapped = main_wrapped;
+                self.line_modes = self
+                    .saved_main_line_modes
+                    .take()
+                    .unwrap_or_else(|| vec![LineMode::SingleWidth; self.rows]);
                 self.cursor_row = row.min(self.rows - 1);
                 self.cursor_column = column.min(self.columns - 1);
                 self.attributes = attributes;
@@ -1366,15 +1425,19 @@ impl Terminal {
         self.active_link = None;
         self.selection = None;
         self.view_offset = 0;
+        self.line_modes.fill(LineMode::SingleWidth);
     }
 
     fn hard_reset(&mut self) {
         self.soft_reset();
         self.saved_main_screen = None;
+        self.saved_main_line_modes = None;
         self.lines = vec![vec![Cell::default(); self.columns]; self.rows];
         self.line_wrapped = vec![false; self.rows];
+        self.line_modes = vec![LineMode::SingleWidth; self.rows];
         self.scrollback.clear();
         self.scrollback_wrapped.clear();
+        self.scrollback_line_modes.clear();
         self.prompt_marks.clear();
         self.links.clear();
         self.search = None;
@@ -1488,6 +1551,7 @@ impl Terminal {
             line.fill(blank);
         }
         self.line_wrapped.fill(false);
+        self.line_modes.fill(LineMode::SingleWidth);
     }
 
     fn selective_erase_range(&mut self, row: usize, start: usize, end: usize) {
@@ -1527,6 +1591,7 @@ impl Terminal {
         let removed_rows = self.scrollback.len();
         self.scrollback.clear();
         self.scrollback_wrapped.clear();
+        self.scrollback_line_modes.clear();
         self.prompt_marks = self
             .prompt_marks
             .iter()
@@ -1574,6 +1639,8 @@ impl Terminal {
         for _ in 0..count {
             self.lines[self.cursor_row..=self.scroll_bottom].rotate_right(1);
             self.lines[self.cursor_row] = blank.clone();
+            self.line_modes[self.cursor_row..=self.scroll_bottom].rotate_right(1);
+            self.line_modes[self.cursor_row] = LineMode::SingleWidth;
             self.line_wrapped[self.cursor_row..=self.scroll_bottom].rotate_right(1);
             self.line_wrapped[self.cursor_row] = false;
         }
@@ -1590,6 +1657,8 @@ impl Terminal {
         for _ in 0..count {
             self.lines[self.cursor_row..=self.scroll_bottom].rotate_left(1);
             self.lines[self.scroll_bottom] = blank.clone();
+            self.line_modes[self.cursor_row..=self.scroll_bottom].rotate_left(1);
+            self.line_modes[self.scroll_bottom] = LineMode::SingleWidth;
             self.line_wrapped[self.cursor_row..=self.scroll_bottom].rotate_left(1);
             self.line_wrapped[self.scroll_bottom] = false;
         }
@@ -1609,6 +1678,8 @@ impl Terminal {
             self.selection = None;
             self.lines[self.scroll_top..=self.scroll_bottom].rotate_left(1);
             self.lines[self.scroll_bottom] = vec![Cell::default(); self.columns];
+            self.line_modes[self.scroll_top..=self.scroll_bottom].rotate_left(1);
+            self.line_modes[self.scroll_bottom] = LineMode::SingleWidth;
             self.line_wrapped[self.scroll_top..=self.scroll_bottom].rotate_left(1);
             self.line_wrapped[self.scroll_bottom] = false;
         }
@@ -1621,6 +1692,8 @@ impl Terminal {
             self.selection = None;
             self.lines[self.scroll_top..=self.scroll_bottom].rotate_right(1);
             self.lines[self.scroll_top] = vec![Cell::default(); self.columns];
+            self.line_modes[self.scroll_top..=self.scroll_bottom].rotate_right(1);
+            self.line_modes[self.scroll_top] = LineMode::SingleWidth;
             self.line_wrapped[self.scroll_top..=self.scroll_bottom].rotate_right(1);
             self.line_wrapped[self.scroll_top] = false;
         }
@@ -2625,6 +2698,30 @@ impl Perform for Terminal {
 
     fn esc_dispatch(&mut self, intermediates: &[u8], _ignore: bool, byte: u8) {
         self.wrap_pending = false;
+        if intermediates.contains(&b'#') {
+            match byte {
+                b'3' => self.line_modes[self.cursor_row] = LineMode::DoubleHeightTop,
+                b'4' => self.line_modes[self.cursor_row] = LineMode::DoubleHeightBottom,
+                b'5' => self.line_modes[self.cursor_row] = LineMode::SingleWidth,
+                b'6' => self.line_modes[self.cursor_row] = LineMode::DoubleWidth,
+                b'8' => {
+                    let mut cell = Cell::default();
+                    cell.character = 'E';
+                    for row in &mut self.lines {
+                        row.fill(cell);
+                    }
+                    self.line_wrapped.fill(false);
+                    self.line_modes.fill(LineMode::SingleWidth);
+                    self.selection = None;
+                    self.view_offset = 0;
+                }
+                _ => {}
+            }
+            if self.line_modes[self.cursor_row] != LineMode::SingleWidth {
+                self.cursor_column = self.cursor_column.min(self.columns.div_ceil(2) - 1);
+            }
+            return;
+        }
         if intermediates.contains(&b' ') {
             match byte {
                 b'F' => self.c1_8bit_output = false,
@@ -2702,16 +2799,6 @@ impl Perform for Terminal {
             b'=' => self.application_keypad = true,
             b'>' => self.application_keypad = false,
             b'c' => self.hard_reset(),
-            b'8' if intermediates.contains(&b'#') => {
-                let mut cell = Cell::default();
-                cell.character = 'E';
-                for row in &mut self.lines {
-                    row.fill(cell);
-                }
-                self.line_wrapped.fill(false);
-                self.selection = None;
-                self.view_offset = 0;
-            }
             _ => {}
         }
     }
