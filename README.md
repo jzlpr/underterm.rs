@@ -67,6 +67,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports SGR pixel mouse reports (`CSI ?1016 h` / `CSI ?1016 l`) using pixel rather than cell coordinates.
 - Encodes Shift, Alt, and Ctrl modifiers on F1–F24 with xterm function-key sequences.
 - Sends Shift+Tab as the standard back-tab sequence (`CSI Z`).
+- Sends xterm Ctrl-function sequences for F25 through F35.
 - Supports DECCOLM 80/132-column switching (`CSI ?40 h`, then `CSI ?3 h/l`) and reports both mode states through DECRQM.
 - Supports X10 mouse mode (`CSI ?9 h` / `CSI ?9 l`), reporting button presses without motion or release reports.
 - Supports xterm alternate-scroll mode (`CSI ?1007 h` / `CSI ?1007 l`) to send arrow keys for wheel input in the alternate screen.

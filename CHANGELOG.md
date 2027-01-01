@@ -21,6 +21,7 @@
 - Added SGR pixel-coordinate mouse reports through DEC mode `?1016`.
 - Added xterm modifier encoding for Shift, Alt, and Ctrl with F1–F24.
 - Added Shift+Tab input using the `CSI Z` back-tab sequence.
+- Added xterm Ctrl-function input sequences for F25 through F35.
 - Added DECCOLM 80/132-column switching gated by DEC mode `?40`.
 - Added X10 mouse tracking mode `CSI ?9 h` / `CSI ?9 l` for button-press reports.
 - Added xterm alternate-scroll mode `CSI ?1007 h` / `CSI ?1007 l` for alternate-screen wheel input.
