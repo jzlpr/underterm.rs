@@ -289,6 +289,13 @@ fn main() -> Result<()> {
                                 }
                             }
                             if terminal.mouse_tracking_mode() > 0 && !modifiers.shift_key() {
+                                if terminal.mouse_tracking_mode() == 4
+                                    && state == ElementState::Released
+                                {
+                                    pressed_mouse_button = None;
+                                    selecting = false;
+                                    return;
+                                }
                                 let code = pressed_mouse_button
                                     .unwrap_or_else(|| mouse_button_code(button));
                                 let bytes = mouse_report(
