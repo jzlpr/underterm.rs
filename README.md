@@ -112,6 +112,8 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Can report printable keys with Kitty `CSI u` key codes and include their produced text as Unicode code points.
 - Reports only the Kitty keyboard enhancement flags implemented by the port (1, 2, 8, and 16).
 - Supports ISO 2022 ASCII, UK, and DEC Special Graphics sets in G0/G1, switched with SI and SO.
+- Answers DECID (`ESC Z`) with a primary device-attributes response.
+- Saves and restores supported DEC private modes with `CSI ? Ps s` and `CSI ? Ps r`.
 
 ## Build and run
 
