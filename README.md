@@ -109,6 +109,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Encodes Escape and modified printable keys with Kitty `CSI u` sequences when disambiguation is enabled.
 - Reports numeric keypad keys with distinct Kitty protocol key codes when disambiguation is enabled.
 - Reports repeat and release event types for disambiguated Kitty keyboard keys.
+- Can report printable keys with Kitty `CSI u` key codes and include their produced text as Unicode code points.
 
 ## Build and run
 

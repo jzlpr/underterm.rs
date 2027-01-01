@@ -482,12 +482,14 @@ fn main() -> Result<()> {
                         }
                         WindowEvent::KeyboardInput { event, .. }
                             if event.state == ElementState::Released
-                                && terminal.kitty_keyboard_flags() & 3 == 3 =>
+                                && terminal.kitty_keyboard_flags() & 2 != 0
+                                && terminal.kitty_keyboard_flags() & 9 != 0 =>
                         {
                             if let Some(bytes) = kitty_release_bytes(
                                 &event.logical_key,
                                 event.physical_key,
                                 modifiers,
+                                terminal.kitty_keyboard_flags(),
                             ) && let Err(error) = shell.write(&bytes)
                             {
                                 eprintln!(
@@ -858,6 +860,26 @@ fn key_bytes(
     kitty_keyboard_flags: u8,
     event_type: Option<u8>,
 ) -> Option<Vec<u8>> {
+    if kitty_keyboard_flags & 8 != 0
+        && let Key::Character(character) = key
+        && let Some(codepoint) = character.chars().next()
+        && !codepoint.is_control()
+    {
+        let codepoint = codepoint.to_lowercase().next().unwrap_or(codepoint) as u32;
+        let modifier = 1
+            + u8::from(modifiers.shift_key())
+            + 2 * u8::from(modifiers.alt_key())
+            + 4 * u8::from(modifiers.control_key())
+            + 8 * u8::from(modifiers.super_key());
+        let text = if kitty_keyboard_flags & 16 != 0 {
+            text.filter(|text| !text.is_empty())
+        } else {
+            None
+        };
+        return Some(kitty_text_key_sequence(
+            codepoint, modifier, event_type, text,
+        ));
+    }
     if kitty_keyboard_flags & 1 != 0 {
         let keypad_code = match physical_key {
             PhysicalKey::Code(KeyCode::Numpad0) => Some(57_399),
@@ -1125,10 +1147,37 @@ fn kitty_key_sequence(code: u32, modifier: u8, event_type: Option<u8>) -> Vec<u8
     }
 }
 
+fn kitty_text_key_sequence(
+    code: u32,
+    modifier: u8,
+    event_type: Option<u8>,
+    text: Option<&str>,
+) -> Vec<u8> {
+    let mut sequence = match event_type {
+        Some(event_type) => format!("\x1b[{code};{modifier}:{event_type}"),
+        None => format!("\x1b[{code};{modifier}"),
+    };
+    if let Some(text) = text {
+        let codepoints = text
+            .chars()
+            .filter(|character| !character.is_control())
+            .map(|character| character as u32)
+            .map(|codepoint| codepoint.to_string())
+            .collect::<Vec<_>>();
+        if !codepoints.is_empty() {
+            sequence.push(';');
+            sequence.push_str(&codepoints.join(":"));
+        }
+    }
+    sequence.push('u');
+    sequence.into_bytes()
+}
+
 fn kitty_release_bytes(
     key: &Key,
     physical_key: PhysicalKey,
     modifiers: ModifiersState,
+    kitty_keyboard_flags: u8,
 ) -> Option<Vec<u8>> {
     let modifier = 1
         + u8::from(modifiers.shift_key())
@@ -1156,7 +1205,11 @@ fn kitty_release_bytes(
             PhysicalKey::Code(KeyCode::NumpadAdd) => Some(57_413),
             PhysicalKey::Code(KeyCode::NumpadEnter) => Some(57_414),
             PhysicalKey::Code(KeyCode::NumpadEqual) => Some(57_415),
-            _ if modifiers.alt_key() || modifiers.control_key() || modifiers.super_key() => {
+            _ if kitty_keyboard_flags & 8 != 0
+                || modifiers.alt_key()
+                || modifiers.control_key()
+                || modifiers.super_key() =>
+            {
                 match key {
                     Key::Character(character) => character.chars().next().map(|codepoint| {
                         codepoint.to_lowercase().next().unwrap_or(codepoint) as u32
