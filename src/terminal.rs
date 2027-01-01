@@ -201,6 +201,7 @@ pub struct Terminal {
     decrqss_active: bool,
     dcs_payload: Vec<u8>,
     sgr_stack: Vec<Attributes>,
+    window_position_report_pending: bool,
 }
 
 impl Terminal {
@@ -277,6 +278,7 @@ impl Terminal {
             decrqss_active: false,
             dcs_payload: Vec::new(),
             sgr_stack: Vec::new(),
+            window_position_report_pending: false,
         }
     }
 
@@ -764,6 +766,10 @@ impl Terminal {
 
     pub fn take_pixel_window_resize_request(&mut self) -> Option<(u32, u32)> {
         self.pixel_window_resize_request.take()
+    }
+
+    pub fn take_window_position_report_request(&mut self) -> bool {
+        std::mem::take(&mut self.window_position_report_pending)
     }
 
     pub fn take_bell(&mut self) -> bool {
@@ -2178,6 +2184,9 @@ impl Perform for Terminal {
             }
             't' if values.first().copied() == Some(11) => {
                 self.responses.push(b"\x1b[2t".to_vec());
+            }
+            't' if values.first().copied() == Some(13) => {
+                self.window_position_report_pending = true;
             }
             't' if values.first().copied() == Some(19) => self
                 .responses

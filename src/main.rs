@@ -644,6 +644,15 @@ fn main() -> Result<()> {
                     if let Some((width, height)) = terminal.take_pixel_window_resize_request() {
                         let _ = window.request_inner_size(PhysicalSize::new(width, height));
                     }
+                    if terminal.take_window_position_report_request()
+                        && let Ok(position) = window.outer_position()
+                    {
+                        let response =
+                            format!("\x1b[3;{};{}t", position.x as u16, position.y as u16);
+                        if let Err(error) = shell.write(response.as_bytes()) {
+                            eprintln!("underterm.rs: could not report window position: {error}");
+                        }
+                    }
                     for response in terminal.drain_responses() {
                         if let Err(error) = shell.write(&response) {
                             eprintln!("underterm.rs: could not answer terminal query: {error}");
