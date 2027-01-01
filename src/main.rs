@@ -207,6 +207,7 @@ fn main() -> Result<()> {
                                     false,
                                     terminal.sgr_mouse_mode(),
                                     terminal.utf8_mouse_mode(),
+                                    terminal.urxvt_mouse_mode(),
                                 );
                                 if let Err(error) = shell.write(&bytes) {
                                     eprintln!(
@@ -246,6 +247,7 @@ fn main() -> Result<()> {
                                     false,
                                     terminal.sgr_mouse_mode(),
                                     terminal.utf8_mouse_mode(),
+                                    terminal.urxvt_mouse_mode(),
                                 );
                                 if let Err(error) = shell.write(&bytes) {
                                     eprintln!(
@@ -324,6 +326,7 @@ fn main() -> Result<()> {
                                     state == ElementState::Released,
                                     terminal.sgr_mouse_mode(),
                                     terminal.utf8_mouse_mode(),
+                                    terminal.urxvt_mouse_mode(),
                                 );
                                 if let Err(error) = shell.write(&bytes) {
                                     eprintln!(
@@ -912,6 +915,7 @@ fn mouse_report(
     release: bool,
     sgr: bool,
     utf8: bool,
+    urxvt: bool,
 ) -> Vec<u8> {
     let mut code = if release && !sgr { 3 } else { button };
     if modifiers.shift_key() {
@@ -926,6 +930,8 @@ fn mouse_report(
     if sgr {
         let terminator = if release { 'm' } else { 'M' };
         format!("\x1b[<{code};{};{}{terminator}", column + 1, row + 1).into_bytes()
+    } else if urxvt {
+        format!("\x1b[{};{};{}M", code + 32, column + 1, row + 1).into_bytes()
     } else {
         let mut bytes = vec![0x1b, b'[', b'M', code.saturating_add(32)];
         for coordinate in [column, row] {
