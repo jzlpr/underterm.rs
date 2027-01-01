@@ -2144,6 +2144,21 @@ impl Perform for Terminal {
                     self.left_margin + 1,
                     self.right_margin + 1
                 ),
+                b" q" => {
+                    let style = match (self.cursor_shape, self.cursor_blink_override) {
+                        (_, None) => 0,
+                        (CursorShape::Block, Some(true)) => 1,
+                        (CursorShape::Block, Some(false)) => 2,
+                        (CursorShape::Underline, Some(true)) => 3,
+                        (CursorShape::Underline, Some(false)) => 4,
+                        (CursorShape::Bar, Some(true)) => 5,
+                        (CursorShape::Bar, Some(false)) => 6,
+                    };
+                    format!("\x1bP1$r{style} q\x1b\\")
+                }
+                b"\"q" => {
+                    format!("\x1bP1$r{}\"q\x1b\\", u8::from(self.attributes.protected))
+                }
                 _ => "\x1bP0$r\x1b\\".to_owned(),
             };
             self.responses.push(response.into_bytes());
