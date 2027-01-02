@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.0
+
+### Added
+
+- Add runtime font zoom with Ctrl+Plus/Equals, Ctrl+Minus, and Ctrl+0, keeping window dimensions fixed and syncing the PTY grid.
+- Add Alt+drag rectangular selection with consistent highlighting, preserved column spacing, and Shift override for application mouse tracking.
+- Join soft-wrapped rows when copying ordinary selections while preserving explicit newlines and rectangular row boundaries.
+- Add Ctrl+Shift+Home/End navigation to the oldest retained history and live output.
+- Normalize clipboard text line endings from CRLF/LF to CR while preserving bracketed-paste framing and raw dropped paths.
+
 ## 0.11.0
 
 ### Added
