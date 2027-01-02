@@ -15,6 +15,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Opens a Wayland or X11 window, starts `$SHELL` (or `/bin/sh`) in a PTY, and keeps the PTY dimensions synced with the window.
 - Uses CPU-rendered text with a selectable installed monospace font. Font, colors, cursor, window size, scrollback, wheel speed, and shell are configurable; most settings reload in an open window.
 - Accepts committed IME text through winit on Wayland and X11, including search and local echo. Composition UI is provided by the system input method; inline preedit rendering is not implemented.
+- Supports runtime font zoom with Ctrl+Plus (or Ctrl+=), Ctrl+Minus, and Ctrl+0 to reset to the configured size. Zoom preserves the window dimensions and resizes the PTY grid. It does not write configuration; an explicit font-size config change resets zoom.
 - Supports window-manager attention requests on BEL and changes to the window title and icon label.
 
 ### Screen, cursor, and scrollback
@@ -50,8 +51,12 @@ A width change immediately reflows the screen and roughly the newest 1,500 histo
 ### Mouse, selection, and clipboard
 
 - Reports mouse clicks, drags, motion, and wheel events in X10, UTF-8, urxvt, SGR, and pixel-SGR formats. Without mouse tracking, the wheel scrolls history and dragging selects text.
+- Ctrl+Shift+Home jumps to the oldest retained history; Ctrl+Shift+End returns to live output. These shortcuts leave the alternate screen alone.
 - Reports window focus changes when DEC focus reporting is enabled.
 - Supports text selection, word/line selection by double/triple click, `Ctrl+Shift+C/V`, middle-click paste, bracketed paste, and shell-quoted file drops.
+- Alt+left-drag selects a rectangular block, preserving spaces and inserting a newline between each selected row. Hold Shift as well to override application mouse reporting; a window manager may reserve Alt+drag.
+- Ordinary text copying joins soft-wrapped rows and retains explicit newlines; rectangular copying keeps its row boundaries.
+- Clipboard text normalizes CRLF and LF to terminal Enter (CR), including bracketed paste. Raw dropped-file paths retain their original bytes.
 - Supports OSC 52 clipboard reads and writes, automatic detection of HTTP/HTTPS/mailto addresses across soft-wrapped rows, and OSC 8 links that open HTTP, HTTPS, and mail targets with `Ctrl`+click.
 
 ### OSC, window operations, and prompt integration
