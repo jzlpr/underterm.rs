@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 use std::{os::unix::ffi::OsStrExt, path::Path};
 use terminal::Terminal;
 use winit::application::ApplicationHandler;
-use winit::dpi::PhysicalSize;
-use winit::event::{ElementState, Event, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::dpi::{PhysicalPosition, PhysicalSize};
+use winit::event::{ElementState, Event, Ime, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{UserAttentionType, Window, WindowId};
@@ -212,6 +212,7 @@ impl WindowResources {
                 )
                 .context("create terminal window")?,
         );
+        window.set_ime_allowed(true);
         let context = softbuffer::Context::new(window.clone())
             .map_err(|error| anyhow!("create display context: {error:?}"))?;
         let surface = softbuffer::Surface::new(&context, window.clone())
@@ -275,6 +276,7 @@ fn main() -> Result<()> {
     let mut clipboard = arboard::Clipboard::new().ok();
     let mut pointer_position = (0.0, 0.0);
     let mut selecting = false;
+    let mut ime_composing = false;
     let mut dragging_scrollbar = false;
     let mut last_click: Option<(Instant, usize, usize, u8)> = None;
     let mut ignore_mouse_release = false;
@@ -327,6 +329,25 @@ fn main() -> Result<()> {
                 Event::WindowEvent { window_id, event } if window_id == window.id() => {
                     match event {
                         WindowEvent::CloseRequested => target.exit(),
+                        WindowEvent::Ime(Ime::Preedit(text, _)) => {
+                            ime_composing = !text.is_empty();
+                        }
+                        WindowEvent::Ime(Ime::Disabled) => ime_composing = false,
+                        WindowEvent::Ime(Ime::Commit(text)) => {
+                            ime_composing = false;
+                            if terminal.search_active() {
+                                terminal.search_append(&text);
+                            } else if !terminal.keyboard_action_mode() {
+                                if let Err(error) = shell.write(text.as_bytes()) {
+                                    eprintln!("underterm.rs: could not write IME input: {error}");
+                                }
+                                if !terminal.send_receive_mode() {
+                                    terminal.local_echo_text(&text);
+                                }
+                            }
+                            window.request_redraw();
+                        }
+
                         WindowEvent::ModifiersChanged(state) => modifiers = state.state(),
                         WindowEvent::Focused(focused) if terminal.focus_reporting() => {
                             let report: &[u8] = if focused { b"\x1b[I" } else { b"\x1b[O" };
@@ -593,6 +614,7 @@ fn main() -> Result<()> {
                             }
                             window.request_redraw();
                         }
+                        WindowEvent::KeyboardInput { .. } if ime_composing => {}
                         WindowEvent::KeyboardInput { event, .. }
                             if event.state == ElementState::Released
                                 && !terminal.keyboard_action_mode()
@@ -762,6 +784,16 @@ fn main() -> Result<()> {
                             }
                         }
                         WindowEvent::RedrawRequested => {
+                            let (row, column) = terminal.cursor();
+                            let (cell_width, cell_height) = renderer.cell_size();
+                            let (padding_x, padding_y) = renderer.window_size(0, 0);
+                            window.set_ime_cursor_area(
+                                PhysicalPosition::new(
+                                    column * cell_width + padding_x as usize / 2,
+                                    row * cell_height + padding_y as usize / 2,
+                                ),
+                                PhysicalSize::new(cell_width as u32, cell_height as u32),
+                            );
                             if terminal.synchronized_output() {
                                 return;
                             }
