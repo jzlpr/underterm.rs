@@ -1,0 +1,8 @@
+# Keep the existing xterm-256color compatibility baseline. Graphics are
+# deliberately not advertised. Compile extended capabilities with tic -x.
+underterm-rs-256color|Rust underterm terminal with 256 colors,
+    RGB,
+    Tc,
+    sitm=\E[3m,
+    ritm=\E[23m,
+    use=xterm-256color,
