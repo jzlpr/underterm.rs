@@ -28,7 +28,24 @@ impl ShellPty {
             .or_else(|| std::env::var("SHELL").ok())
             .unwrap_or_else(|| "/bin/sh".to_owned());
         let mut command = CommandBuilder::new(shell);
-        command.env("TERM", "xterm-256color");
+        // Use the port's entry only when ncurses can resolve it. A checkout
+        // remains usable before the local installer has been run.
+        let own_terminfo = std::process::Command::new("infocmp")
+            .args(["-x", "underterm-rs-256color"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        command.env(
+            "TERM",
+            if own_terminfo {
+                "underterm-rs-256color"
+            } else {
+                "xterm-256color"
+            },
+        );
+        command.env("TERM_PROGRAM", "underterm.rs");
+        command.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
         command.env("COLORTERM", "truecolor");
         let child = pair.slave.spawn_command(command).context("spawn shell")?;
         let mut reader = pair.master.try_clone_reader().context("clone PTY reader")?;

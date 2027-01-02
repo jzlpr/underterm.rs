@@ -448,9 +448,31 @@ impl Terminal {
         }
     }
 
-    pub fn link_at(&self, row: usize, column: usize) -> Option<&str> {
-        let link_id = self.cell(row, column).link_id?;
-        self.links.get(link_id).map(String::as_str)
+    pub fn link_at(&self, row: usize, column: usize) -> Option<String> {
+        if let Some(id) = self.cell(row, column).link_id {
+            return self.links.get(id).cloned();
+        }
+        let line = self.visible_line(row);
+        let boundary = |c: char| c.is_whitespace() || matches!(c, '<' | '>' | '\"' | '\'');
+        let mut start = column.min(line.len().saturating_sub(1));
+        while start > 0 && !boundary(line[start - 1].character) {
+            start -= 1;
+        }
+        let mut end = column.min(line.len());
+        while end < line.len() && !boundary(line[end].character) {
+            end += 1;
+        }
+        let token: String = line[start..end].iter().map(|cell| cell.character).collect();
+        let trimmed_start = token.trim_start_matches(['(', '[', '{']);
+        let prefix = token.chars().count() - trimmed_start.chars().count();
+        let token = trimmed_start.trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '}']);
+        if column < start + prefix || column >= start + prefix + token.chars().count() {
+            return None;
+        }
+        ["https://", "http://", "mailto:"]
+            .iter()
+            .any(|scheme| token.starts_with(scheme) && token.len() > scheme.len())
+            .then(|| token.to_owned())
     }
 
     pub fn cursor(&self) -> (usize, usize) {
@@ -3377,4 +3399,42 @@ fn indexed_color(index: usize) -> u32 {
     }
     let gray = (8 + ((index.min(255) - 232) * 10)) as u32;
     (gray << 16) | (gray << 8) | gray
+}
+
+#[cfg(test)]
+mod desktop_compatibility_tests {
+    use super::Terminal;
+
+    #[test]
+    fn plain_links_are_detected_without_surrounding_punctuation() {
+        let mut terminal = Terminal::new(3, 80, 10);
+        terminal.feed(b"See (https://example.org/path). and mailto:a@example.org");
+        assert_eq!(
+            terminal.link_at(0, 10).as_deref(),
+            Some("https://example.org/path")
+        );
+        assert_eq!(terminal.link_at(0, 4), None);
+        assert_eq!(terminal.link_at(0, 29), None);
+        assert_eq!(
+            terminal.link_at(0, 40).as_deref(),
+            Some("mailto:a@example.org")
+        );
+        assert_eq!(terminal.link_at(0, 0), None);
+    }
+
+    #[test]
+    fn explicit_osc_links_take_priority_and_history_links_work() {
+        let mut terminal = Terminal::new(2, 80, 10);
+        terminal.feed(b"\x1b]8;;https://target.org\x1b\\http://label.org\x1b]8;;\x1b\\");
+        assert_eq!(
+            terminal.link_at(0, 3).as_deref(),
+            Some("https://target.org")
+        );
+        terminal.feed(b"\r\nhttps://history.org\r\nnext\r\nlast");
+        terminal.scroll_by(2);
+        assert_eq!(
+            terminal.link_at(1, 5).as_deref(),
+            Some("https://history.org")
+        );
+    }
 }
