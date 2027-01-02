@@ -921,7 +921,8 @@ impl Terminal {
             for column in first_column..=last_column {
                 text.push(self.cell(row, column).character);
             }
-            if row != end.row {
+            let absolute_row = self.scrollback.len() + row - self.view_offset;
+            if row != end.row && !self.absolute_wrapped(absolute_row) {
                 while text.ends_with(' ') {
                     text.pop();
                 }
