@@ -683,7 +683,18 @@ fn main() -> Result<()> {
                                 && !modifiers.alt_key()
                                 && !modifiers.super_key()
                             {
-
+                                if modifiers.shift_key() {
+                                    let offset = match &event.logical_key {
+                                        Key::Named(NamedKey::Home) => Some(usize::MAX),
+                                        Key::Named(NamedKey::End) => Some(0),
+                                        _ => None,
+                                    };
+                                    if let Some(offset) = offset {
+                                        terminal.set_scrollback_offset(offset);
+                                        window.request_redraw();
+                                        return;
+                                    }
+                                }
                                 if let Key::Character(key) = &event.logical_key {
                                     if let Some(size) =
                                         zoom_font_size(runtime_font_size, settings.font_size, key)
