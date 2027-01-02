@@ -149,6 +149,7 @@ struct Selection {
     anchor: TextPosition,
     focus: TextPosition,
     include_single: bool,
+    rectangular: bool,
 }
 
 #[derive(Clone)]
@@ -719,7 +720,15 @@ impl Terminal {
             anchor: position,
             focus: position,
             include_single: false,
+            rectangular: false,
         });
+    }
+
+    pub fn begin_rectangular_selection(&mut self, row: usize, column: usize) {
+        self.begin_selection(row, column);
+        if let Some(selection) = &mut self.selection {
+            selection.rectangular = true;
+        }
     }
 
     pub fn select_word(&mut self, row: usize, column: usize) {
@@ -745,6 +754,7 @@ impl Terminal {
                 column: end,
             },
             include_single: true,
+            rectangular: false,
         });
     }
 
@@ -760,6 +770,7 @@ impl Terminal {
             anchor: TextPosition { row, column: 0 },
             focus: TextPosition { row, column: end },
             include_single: true,
+            rectangular: false,
         });
     }
 
@@ -774,6 +785,14 @@ impl Terminal {
         let Some(selection) = self.selection else {
             return false;
         };
+        if selection.rectangular {
+            return (selection.anchor.row.min(selection.focus.row)
+                ..=selection.anchor.row.max(selection.focus.row))
+                .contains(&row)
+                && (selection.anchor.column.min(selection.focus.column)
+                    ..=selection.anchor.column.max(selection.focus.column))
+                    .contains(&column);
+        }
         let (start, end) = if selection.anchor <= selection.focus {
             (selection.anchor, selection.focus)
         } else {
@@ -871,6 +890,20 @@ impl Terminal {
         let selection = self.selection?;
         if selection.anchor == selection.focus && !selection.include_single {
             return None;
+        }
+        if selection.rectangular {
+            let mut rows = Vec::new();
+            for row in selection.anchor.row.min(selection.focus.row)
+                ..=selection.anchor.row.max(selection.focus.row)
+            {
+                rows.push(
+                    (selection.anchor.column.min(selection.focus.column)
+                        ..=selection.anchor.column.max(selection.focus.column))
+                        .map(|column| self.cell(row, column).character)
+                        .collect::<String>(),
+                );
+            }
+            return Some(rows.join("\n"));
         }
         let (start, end) = if selection.anchor <= selection.focus {
             (selection.anchor, selection.focus)
@@ -3943,3 +3976,4 @@ mod history_tests {
         }
     }
 }
+

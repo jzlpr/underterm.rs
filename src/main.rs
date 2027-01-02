@@ -444,7 +444,9 @@ fn main() -> Result<()> {
                                 return;
                             }
                             let mode = terminal.mouse_tracking_mode();
-                            if mode == 3 || (mode == 2 && pressed_mouse_button.is_some()) {
+                            if !selecting
+                                && (mode == 3 || (mode == 2 && pressed_mouse_button.is_some()))
+                            {
                                 let (row, column) =
                                     renderer.cell_at(position.x, position.y, &terminal);
                                 let code = pressed_mouse_button.map_or(35, |button| button + 32);
@@ -519,7 +521,10 @@ fn main() -> Result<()> {
                                     return;
                                 }
                             }
-                            if terminal.mouse_tracking_mode() > 0 && !modifiers.shift_key() {
+                            if terminal.mouse_tracking_mode() > 0
+                                && !modifiers.shift_key()
+                                && !selecting
+                            {
                                 if terminal.mouse_tracking_mode() == 4
                                     && state == ElementState::Released
                                 {
@@ -596,9 +601,13 @@ fn main() -> Result<()> {
                                         _ => 1,
                                     };
                                     last_click = Some((now, row, column, click_count));
-                                    match click_count {
+                                    match if modifiers.alt_key() { 1 } else { click_count } {
                                         1 => {
-                                            terminal.begin_selection(row, column);
+                                            if modifiers.alt_key() {
+                                                terminal.begin_rectangular_selection(row, column);
+                                            } else {
+                                                terminal.begin_selection(row, column);
+                                            }
                                             selecting = true;
                                         }
                                         2 => {
