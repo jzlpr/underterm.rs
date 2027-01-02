@@ -606,7 +606,10 @@ fn main() -> Result<()> {
                                     if let (Some(clipboard), Some(text)) =
                                         (clipboard.as_mut(), terminal.selected_text())
                                     {
-                                        if let Err(error) = clipboard.set_text(text) {
+                                        if let Err(error) = clipboard.set_text(text).map(|()| {
+                                            terminal.note_copy();
+                                            window.request_redraw();
+                                        }) {
                                             eprintln!(
                                                 "underterm.rs: could not copy selection: {error}"
                                             );
@@ -691,7 +694,10 @@ fn main() -> Result<()> {
                                         if let (Some(clipboard), Some(text)) =
                                             (clipboard.as_mut(), terminal.selected_text())
                                         {
-                                            if let Err(error) = clipboard.set_text(text) {
+                                            if let Err(error) = clipboard.set_text(text).map(|()| {
+                                                terminal.note_copy();
+                                                window.request_redraw();
+                                            }) {
                                                 eprintln!(
                                                     "underterm.rs: could not copy selection: {error}"
                                                 );

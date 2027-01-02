@@ -257,6 +257,7 @@ pub struct Terminal {
     scrollback: VecDeque<HistoryRow>,
     pending_reflow: usize,
     compression_cursor: usize,
+    copy_notice: Option<std::time::Instant>,
     scrollback_wrapped: VecDeque<bool>,
     scrollback_line_modes: VecDeque<LineMode>,
     prompt_marks: VecDeque<usize>,
@@ -356,6 +357,7 @@ impl Terminal {
             scrollback: VecDeque::new(),
             pending_reflow: 0,
             compression_cursor: 0,
+            copy_notice: None,
             scrollback_wrapped: VecDeque::new(),
             scrollback_line_modes: VecDeque::new(),
             prompt_marks: VecDeque::new(),
@@ -1356,12 +1358,27 @@ impl Terminal {
         self.trim_scrollback();
     }
 
+    pub fn note_copy(&mut self) {
+        self.copy_notice = Some(std::time::Instant::now() + std::time::Duration::from_secs(2));
+    }
+
+    pub fn copy_notice_active(&self) -> bool {
+        self.copy_notice.is_some()
+    }
     pub fn history_reflow_pending(&self) -> bool {
         self.pending_reflow > 0
     }
 
     pub fn maintain_history(&mut self) -> bool {
-        if self.selection.is_some() || self.search.is_some() { return false; }
+        let expired = self
+            .copy_notice
+            .is_some_and(|until| std::time::Instant::now() >= until);
+        if expired {
+            self.copy_notice = None;
+        }
+        if self.selection.is_some() || self.search.is_some() {
+            return expired;
+        }
         let reflowed = self.pending_reflow > 0;
         if reflowed {
             self.reflow_history_batch();
@@ -1376,7 +1393,7 @@ impl Terminal {
             }
             self.compression_cursor += 1;
         }
-        reflowed
+        reflowed || expired
     }
 
     fn reflow(&mut self, columns: usize, rows: usize) {
@@ -3863,9 +3880,36 @@ mod history_tests {
         assert_eq!(incremental.scrollback_len(), 0);
     }
 
+    #[test]
+    fn search_and_links_cross_soft_wraps_but_not_hard_newlines() {
+        let mut t = Terminal::new(5, 8, 100);
+        t.feed(b"abcHELLOworld");
+        t.begin_search();
+        t.search_append("HELLOw");
+        assert!(t.is_search_match(0, 3));
+        assert!(t.is_active_search_match(1, 0));
+        assert!(!t.is_search_match(1, 1));
+        t.end_search();
+        let mut t = Terminal::new(5, 8, 100);
+        t.feed(b"https://example.org");
+        assert_eq!(t.link_at(1, 3).as_deref(), Some("https://example.org"));
+        let mut t = Terminal::new(5, 8, 100);
+        t.feed(b"abc\r\ndef");
+        t.begin_search();
+        t.search_append("abcdef");
+        assert!(t.search.as_ref().unwrap().matches.is_empty());
+    }
 
-
-
+    #[test]
+    fn copy_notice_expires_even_while_selection_is_active() {
+        let mut t = Terminal::new(5, 8, 100);
+        t.begin_selection(0, 0);
+        t.note_copy();
+        assert!(t.copy_notice_active());
+        t.copy_notice = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
+        assert!(t.maintain_history());
+        assert!(!t.copy_notice_active());
+    }
     #[test]
     fn history_maintenance_advances_batches_and_clear_discards_pending_work() {
         let mut t = Terminal::new(8, 80, 10000);
