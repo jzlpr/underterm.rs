@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.0
+
+### Added
+
+- Compress cold scrollback rows losslessly using character arrays and attribute runs, with lazy cell decoding and background cache reclamation. Keep unpacked rows when compression would increase storage.
+- Reflow the screen and about 1,500 recent history rows immediately on resize, then process older rows in background batches targeting 128 rows and respecting logical-line boundaries. Navigation, selection, and search finish pending work before using row positions. Preserve DEC line modes, attributes, and prompt marks, including across consecutive resizes.
+- Detect plain HTTP, HTTPS, and mailto links across soft-wrapped rows.
+- Match and highlight search queries across soft-wrapped rows while preserving explicit newline boundaries and smart case matching.
+- Display a two-second confirmation after successful selection or keyboard clipboard copies.
+
 ## 0.10.0
 
 ### Added

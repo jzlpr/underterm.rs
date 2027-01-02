@@ -25,7 +25,11 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports the main and alternate screens, restores SGR attributes when leaving the alternate screen, and keeps DEC line modes during reflow.
 - Saves/restores cursor position and SGR attributes with `ESC 7/8` or `CSI s/u`; also supports DEC cursor save mode, cursor visibility, configurable blinking, and block/underline/bar shapes.
 - Implements DECSTR and RIS resets, DECALN screen fill, synchronized output, and 80/132-column mode switching.
-- Retains 100,000 scrollback rows by default (configurable up to 1,000,000), reflows soft-wrapped lines on resize, and supports clearing history, searching, prompt navigation, a draggable scrollbar, and page-wise scrolling.
+- Retains 100,000 scrollback rows by default (configurable up to 1,000,000), reflows recent soft-wrapped lines on resize and processes older history in background batches, and supports clearing history, searching, prompt navigation, a draggable scrollbar, and page-wise scrolling.
+
+Cold history rows are compressed losslessly by storing characters separately from runs of common attributes. Rows with too many attribute changes stay unpacked when compression would increase storage. Full cells are decoded on access; maintenance releases decoded caches outside the visible history.
+
+A width change immediately reflows the screen and roughly the newest 1,500 history rows. Older rows retain their previous widths until background batches reach them, without unpacking the entire history during the resize. Each batch targets 128 old rows and extends to a logical-line boundary, so an unusually long wrapped line can require more work. Scrolling, selection, prompt navigation, and search finish pending history reflow before using row positions; a jump into a large backlog may still pause. DEC line modes, cell attributes, and prompt marks are preserved. History limits continue to count physical rows.
 
 ### Text, color, and character sets
 
@@ -48,10 +52,12 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Reports mouse clicks, drags, motion, and wheel events in X10, UTF-8, urxvt, SGR, and pixel-SGR formats. Without mouse tracking, the wheel scrolls history and dragging selects text.
 - Reports window focus changes when DEC focus reporting is enabled.
 - Supports text selection, word/line selection by double/triple click, `Ctrl+Shift+C/V`, middle-click paste, bracketed paste, and shell-quoted file drops.
-- Supports OSC 52 clipboard reads and writes, automatic detection of HTTP/HTTPS/mailto addresses on a visible row, and OSC 8 links that open HTTP, HTTPS, and mail targets with `Ctrl`+click.
+- Supports OSC 52 clipboard reads and writes, automatic detection of HTTP/HTTPS/mailto addresses across soft-wrapped rows, and OSC 8 links that open HTTP, HTTPS, and mail targets with `Ctrl`+click.
 
 ### OSC, window operations, and prompt integration
 
+- Searches across soft-wrapped rows without joining explicit newlines; highlights all rows covered by a match and retains smart case matching.
+- Shows a two-second `Copied` confirmation after successful selection or keyboard clipboard copies. Search takes precedence over this message.
 - Supports title push/pop and OSC 133 prompt marks, with keyboard navigation between prompts.
 - Supports terminal window and pixel-size queries, screen-position reports, program-requested resizing, and DECCOLM 80/132-column switching.
 - Supports OSC 9 notifications and xterm window-state, icon-label, and title queries.
