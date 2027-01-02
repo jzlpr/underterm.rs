@@ -789,8 +789,8 @@ fn main() -> Result<()> {
                             let (padding_x, padding_y) = renderer.window_size(0, 0);
                             window.set_ime_cursor_area(
                                 PhysicalPosition::new(
-                                    column * cell_width + padding_x as usize / 2,
-                                    row * cell_height + padding_y as usize / 2,
+                                    (column * cell_width + padding_x as usize / 2) as i32,
+                                    (row * cell_height + padding_y as usize / 2) as i32,
                                 ),
                                 PhysicalSize::new(cell_width as u32, cell_height as u32),
                             );
