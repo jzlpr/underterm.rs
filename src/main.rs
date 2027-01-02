@@ -477,8 +477,7 @@ fn main() -> Result<()> {
                                 && button == MouseButton::Left
                                 && modifiers.control_key()
                             {
-                                if let Some(link) = terminal.link_at(row, column).map(str::to_owned)
-                                {
+                                if let Some(link) = terminal.link_at(row, column) {
                                     if let Err(error) = open::that_detached(link) {
                                         eprintln!("underterm.rs: could not open link: {error}");
                                     }
