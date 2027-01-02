@@ -14,6 +14,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 
 - Opens a Wayland or X11 window, starts `$SHELL` (or `/bin/sh`) in a PTY, and keeps the PTY dimensions synced with the window.
 - Uses CPU-rendered text with a selectable installed monospace font. Font, colors, cursor, window size, scrollback, wheel speed, and shell are configurable; most settings reload in an open window.
+- Accepts committed IME text through winit on Wayland and X11, including search and local echo. Composition UI is provided by the system input method; inline preedit rendering is not implemented.
 - Supports window-manager attention requests on BEL and changes to the window title and icon label.
 
 ### Screen, cursor, and scrollback
@@ -24,7 +25,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Supports the main and alternate screens, restores SGR attributes when leaving the alternate screen, and keeps DEC line modes during reflow.
 - Saves/restores cursor position and SGR attributes with `ESC 7/8` or `CSI s/u`; also supports DEC cursor save mode, cursor visibility, configurable blinking, and block/underline/bar shapes.
 - Implements DECSTR and RIS resets, DECALN screen fill, synchronized output, and 80/132-column mode switching.
-- Retains up to 10,000 scrollback rows, reflows soft-wrapped lines on resize, and supports clearing history, searching, prompt navigation, a draggable scrollbar, and page-wise scrolling.
+- Retains 100,000 scrollback rows by default (configurable up to 1,000,000), reflows soft-wrapped lines on resize, and supports clearing history, searching, prompt navigation, a draggable scrollbar, and page-wise scrolling.
 
 ### Text, color, and character sets
 
@@ -47,7 +48,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the feature history.
 - Reports mouse clicks, drags, motion, and wheel events in X10, UTF-8, urxvt, SGR, and pixel-SGR formats. Without mouse tracking, the wheel scrolls history and dragging selects text.
 - Reports window focus changes when DEC focus reporting is enabled.
 - Supports text selection, word/line selection by double/triple click, `Ctrl+Shift+C/V`, middle-click paste, bracketed paste, and shell-quoted file drops.
-- Supports OSC 52 clipboard reads and writes, and OSC 8 links that open HTTP, HTTPS, and mail targets with `Ctrl`+click.
+- Supports OSC 52 clipboard reads and writes, automatic detection of HTTP/HTTPS/mailto addresses on a visible row, and OSC 8 links that open HTTP, HTTPS, and mail targets with `Ctrl`+click.
 
 ### OSC, window operations, and prompt integration
 
@@ -63,7 +64,16 @@ Rust 1.85 or newer and a Linux desktop with Wayland or X11 are required. The sel
 cargo run --release
 ```
 
-The first launch uses the first installed monospace font selected by `fontdb`. Until this port ships its own terminfo entry, the PTY reports `TERM=xterm-256color` and `COLORTERM=truecolor`.
+The first launch uses the first installed monospace font selected by `fontdb`. The PTY reports `TERM=underterm-rs-256color` when `infocmp` can resolve the installed entry, otherwise `TERM=xterm-256color`. It also sets `COLORTERM=truecolor`, `TERM_PROGRAM=underterm.rs`, and `TERM_PROGRAM_VERSION`. The terminfo entry inherits the existing xterm-256color compatibility baseline; it does not advertise graphics. When using SSH, install the entry on the remote machine too or use `TERM=xterm-256color ssh host`.
+
+Install the release locally (requires ncurses `tic`):
+
+```sh
+cargo build --release --locked
+./install.sh
+```
+
+This installs the binary in `~/.local/bin`, a desktop menu entry, the terminfo entry in `~/.terminfo`, and an example configuration. Existing configuration is preserved. `PREFIX`, `XDG_CONFIG_HOME`, and `TERMINFO` override the install locations; keep a custom `TERMINFO` exported when launching. Add `~/.local/bin` to `PATH` if needed. To install only the terminal description, run `tic -x -o ~/.terminfo data/underterm-rs.terminfo`.
 
 Copy `data/config` to `~/.config/underterm/config` to set the startup options. `UNDERTERM_CONFIG` can point at a different file. The file is checked once a second: font family and size, window dimensions, scrollback length, wheel speed, cursor blinking and shape, and terminal colors update in an open window. A shell change applies when a new terminal starts. `font-family` and `font_family` are accepted; the value must match an installed monospace family. Leave it commented to use the system default.
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.0
+
+### Added
+
+- Detect plain HTTP, HTTPS, and mailto addresses on visible rows for Ctrl+click; explicit OSC 8 links take priority. Wrapped address detection remains unsupported.
+- Enable system IME and accept committed text in the shell, search, and SRM local echo. Inline preedit rendering remains unsupported.
+- Increase default scrollback to 100,000 rows, matching the original default capacity. Compression and incremental reflow remain future work.
+- Add an underterm-rs-256color terminfo entry based on the existing xterm-256color baseline, with runtime fallback when unavailable and terminal program/version identification.
+- Add local release installation with a desktop entry, terminfo, and example configuration while preserving existing user configuration.
+
 ## 0.9.0
 
 ### Added
