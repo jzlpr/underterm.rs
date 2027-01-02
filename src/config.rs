@@ -30,7 +30,7 @@ impl Default for Settings {
             cursor_color: 0xe5c07b,
             columns: 96,
             rows: 36,
-            scrollback: 10_000,
+            scrollback: 100_000,
             wheel_lines: 3,
             shell: None,
             cursor_blink: false,
