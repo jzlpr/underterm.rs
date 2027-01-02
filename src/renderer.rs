@@ -479,7 +479,11 @@ impl Renderer {
                 ),
             }
         }
-        if let Some(query) = terminal.search_prompt() {
+        if let Some(prompt) = terminal
+            .search_prompt()
+            .map(|query| format!("Search: {query}_"))
+            .or_else(|| terminal.copy_notice_active().then(|| "Copied".to_owned()))
+        {
             let top = height.saturating_sub(self.cell_height + PADDING / 2);
             fill_rect(
                 pixels,
@@ -491,7 +495,6 @@ impl Renderer {
                 self.cell_height + PADDING / 2,
                 0x0020_242b,
             );
-            let prompt = format!("Search: {query}_");
             for (column, character) in prompt.chars().enumerate() {
                 let left = PADDING + column * self.cell_width;
                 if left >= width {

@@ -1,4 +1,6 @@
 use std::collections::VecDeque;
+use std::ops::Deref;
+use std::sync::OnceLock;
 use unicode_width::UnicodeWidthChar;
 use vte::{Params, Parser, Perform};
 
@@ -42,7 +44,7 @@ pub enum LineMode {
     DoubleHeightBottom,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Cell {
     pub character: char,
     pub foreground: u32,
@@ -65,6 +67,77 @@ pub struct Cell {
     pub link_id: Option<usize>,
 }
 
+// Cold rows keep characters separately from runs of identical attributes.
+// Only accessed rows materialize full cells; idle maintenance drops that cache.
+struct HistoryRow {
+    raw: Option<Vec<Cell>>,
+    packed: Option<(Vec<char>, Vec<(usize, Cell)>)>,
+    decoded: OnceLock<Vec<Cell>>,
+    dec_clip: usize,
+}
+impl From<Vec<Cell>> for HistoryRow {
+    fn from(cells: Vec<Cell>) -> Self {
+        Self {
+            raw: Some(cells),
+            packed: None,
+            decoded: OnceLock::new(),
+            dec_clip: usize::MAX,
+        }
+    }
+}
+impl Deref for HistoryRow {
+    type Target = [Cell];
+    fn deref(&self) -> &[Cell] {
+        if let Some(raw) = &self.raw {
+            return raw;
+        }
+        self.decoded.get_or_init(|| {
+            let (chars, runs) = self.packed.as_ref().unwrap();
+            let mut cells = Vec::with_capacity(chars.len());
+            let mut start = 0;
+            for &(end, style) in runs {
+                cells.extend(
+                    chars[start..end]
+                        .iter()
+                        .map(|&character| Cell { character, ..style }),
+                );
+                start = end;
+            }
+            cells
+        })
+    }
+}
+impl HistoryRow {
+    fn compress(&mut self) {
+        self.decoded.take();
+        let Some(raw) = &self.raw else {
+            return;
+        };
+        let chars: Vec<char> = raw.iter().map(|c| c.character).collect();
+        let mut runs: Vec<(usize, Cell)> = Vec::new();
+        for (i, cell) in raw.iter().enumerate() {
+            let style = Cell {
+                character: ' ',
+                ..*cell
+            };
+            if let Some((end, previous)) = runs.last_mut() {
+                if *previous == style {
+                    *end = i + 1;
+                    continue;
+                }
+            }
+            runs.push((i + 1, style));
+        }
+        if chars.capacity() * std::mem::size_of::<char>()
+            + runs.capacity() * std::mem::size_of::<(usize, Cell)>()
+            < raw.len() * std::mem::size_of::<Cell>()
+        {
+            self.packed = Some((chars, runs));
+            self.raw = None;
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct TextPosition {
     row: usize,
@@ -81,6 +154,7 @@ struct Selection {
 #[derive(Clone)]
 struct SearchMatch {
     row: usize,
+    end_row: usize,
     start_column: usize,
     end_column: usize,
 }
@@ -180,7 +254,10 @@ pub struct Terminal {
     lines: Vec<Vec<Cell>>,
     line_wrapped: Vec<bool>,
     line_modes: Vec<LineMode>,
-    scrollback: VecDeque<Vec<Cell>>,
+    scrollback: VecDeque<HistoryRow>,
+    pending_reflow: usize,
+    compression_cursor: usize,
+    copy_notice: Option<std::time::Instant>,
     scrollback_wrapped: VecDeque<bool>,
     scrollback_line_modes: VecDeque<LineMode>,
     prompt_marks: VecDeque<usize>,
@@ -278,6 +355,9 @@ impl Terminal {
             line_wrapped: vec![false; rows],
             line_modes: vec![LineMode::SingleWidth; rows],
             scrollback: VecDeque::new(),
+            pending_reflow: 0,
+            compression_cursor: 0,
+            copy_notice: None,
             scrollback_wrapped: VecDeque::new(),
             scrollback_line_modes: VecDeque::new(),
             prompt_marks: VecDeque::new(),
@@ -427,7 +507,10 @@ impl Terminal {
     pub fn cell(&self, row: usize, column: usize) -> Cell {
         let line = self.scrollback.len() + row - self.view_offset;
         if line < self.scrollback.len() {
-            self.scrollback[line][column]
+            self.scrollback[line]
+                .get(column)
+                .copied()
+                .unwrap_or_default()
         } else {
             self.lines[line - self.scrollback.len()][column]
         }
@@ -448,11 +531,44 @@ impl Terminal {
         }
     }
 
+    fn absolute_line(&self, row: usize) -> &[Cell] {
+        if row < self.scrollback.len() {
+            &self.scrollback[row]
+        } else {
+            &self.lines[row - self.scrollback.len()]
+        }
+    }
+
+    fn absolute_wrapped(&self, row: usize) -> bool {
+        if row < self.scrollback.len() {
+            self.scrollback_wrapped[row]
+        } else {
+            self.line_wrapped[row - self.scrollback.len()]
+        }
+    }
+
     pub fn link_at(&self, row: usize, column: usize) -> Option<String> {
         if let Some(id) = self.cell(row, column).link_id {
             return self.links.get(id).cloned();
         }
-        let line = self.visible_line(row);
+        let absolute = self.scrollback.len() + row - self.view_offset;
+        let mut first = absolute;
+        while first > 0 && self.absolute_wrapped(first - 1) {
+            first -= 1;
+        }
+        let mut last = absolute;
+        while last + 1 < self.scrollback.len() + self.rows && self.absolute_wrapped(last) {
+            last += 1;
+        }
+        let mut line = Vec::new();
+        let mut offset = 0;
+        for r in first..=last {
+            if r < absolute {
+                offset += self.absolute_line(r).len();
+            }
+            line.extend_from_slice(self.absolute_line(r));
+        }
+        let column = column + offset;
         let boundary = |c: char| c.is_whitespace() || matches!(c, '<' | '>' | '\"' | '\'');
         let mut start = column.min(line.len().saturating_sub(1));
         while start > 0 && !boundary(line[start - 1].character) {
@@ -597,6 +713,7 @@ impl Terminal {
     }
 
     pub fn begin_selection(&mut self, row: usize, column: usize) {
+        self.finish_history_reflow();
         let position = self.clamp_position(row, column);
         self.selection = Some(Selection {
             anchor: position,
@@ -606,6 +723,7 @@ impl Terminal {
     }
 
     pub fn select_word(&mut self, row: usize, column: usize) {
+        self.finish_history_reflow();
         let position = self.clamp_position(row, column);
         let is_delimiter = is_word_delimiter(self.cell(position.row, position.column).character);
         let line = self.visible_line(position.row);
@@ -631,6 +749,7 @@ impl Terminal {
     }
 
     pub fn select_line(&mut self, row: usize) {
+        self.finish_history_reflow();
         let row = row.min(self.rows - 1);
         let line = self.visible_line(row);
         let end = line
@@ -665,6 +784,7 @@ impl Terminal {
     }
 
     pub fn begin_search(&mut self) {
+        self.finish_history_reflow();
         self.selection = None;
         self.search = Some(SearchState {
             query: String::new(),
@@ -728,8 +848,8 @@ impl Terminal {
         let absolute_row = self.scrollback.len() + row - self.view_offset;
         self.search.as_ref().is_some_and(|search| {
             search.matches.iter().any(|found| {
-                found.row == absolute_row
-                    && (found.start_column..found.end_column).contains(&column)
+                (absolute_row, column) >= (found.row, found.start_column)
+                    && (absolute_row, column) < (found.end_row, found.end_column)
             })
         })
     }
@@ -741,8 +861,8 @@ impl Terminal {
                 .active_match
                 .and_then(|index| search.matches.get(index))
                 .is_some_and(|found| {
-                    found.row == absolute_row
-                        && (found.start_column..found.end_column).contains(&column)
+                    (absolute_row, column) >= (found.row, found.start_column)
+                        && (absolute_row, column) < (found.end_row, found.end_column)
                 })
         })
     }
@@ -794,6 +914,7 @@ impl Terminal {
     }
 
     pub fn scroll_by(&mut self, rows: isize) {
+        self.finish_history_reflow();
         if self.saved_main_screen.is_some() {
             return;
         }
@@ -817,6 +938,7 @@ impl Terminal {
     }
 
     pub fn set_scrollback_offset(&mut self, offset: usize) {
+        self.finish_history_reflow();
         if self.saved_main_screen.is_some() {
             return;
         }
@@ -825,6 +947,7 @@ impl Terminal {
     }
 
     pub fn jump_prompt(&mut self, older: bool) -> bool {
+        self.finish_history_reflow();
         if self.saved_main_screen.is_some() || self.prompt_marks.is_empty() {
             return false;
         }
@@ -867,6 +990,7 @@ impl Terminal {
     fn trim_scrollback(&mut self) {
         while self.scrollback.len() > self.scrollback_limit {
             self.scrollback.pop_front();
+            self.pending_reflow = self.pending_reflow.saturating_sub(1);
             self.scrollback_wrapped.pop_front();
             self.scrollback_line_modes.pop_front();
             while self.prompt_marks.front() == Some(&0) {
@@ -1002,17 +1126,20 @@ impl Terminal {
             self.scroll_bottom = rows - 1;
         }
         self.resize_tab_stops(columns);
+        if columns != self.columns {
+            for row in &mut self.scrollback {
+                row.dec_clip = row.dec_clip.min(columns);
+            }
+        }
         if columns != self.columns && self.saved_main_screen.is_none() {
-            self.reflow(columns, rows);
+            self.reflow_recent(columns, rows);
             return;
         }
         if columns != self.columns {
             for line in &mut self.lines {
                 line.resize(columns, Cell::default());
             }
-            for line in &mut self.scrollback {
-                line.resize(columns, Cell::default());
-            }
+            self.pending_reflow = self.scrollback.len();
             if let Some((main_screen, _, _, _, _)) = &mut self.saved_main_screen {
                 for line in main_screen {
                     line.resize(columns, Cell::default());
@@ -1033,7 +1160,7 @@ impl Terminal {
                     let wrapped = self.line_wrapped.remove(0);
                     let line_mode = self.line_modes.remove(0);
                     if self.saved_main_screen.is_none() {
-                        self.scrollback.push_back(line);
+                        self.scrollback.push_back(line.into());
                         self.scrollback_wrapped.push_back(wrapped);
                         self.scrollback_line_modes.push_back(line_mode);
                     }
@@ -1102,6 +1229,173 @@ impl Terminal {
             .map_or(left, |offset| left + offset);
     }
 
+    fn reflow_recent(&mut self, columns: usize, rows: usize) {
+        self.selection = None;
+        // Old rows retain their original widths until their batch is visited.
+        let mut cut = self.scrollback.len().saturating_sub(1500);
+        while cut > 0 && self.scrollback_wrapped[cut - 1] {
+            cut -= 1;
+        }
+        let recent = self.scrollback.split_off(cut);
+        let wraps = self.scrollback_wrapped.split_off(cut);
+        let modes = self.scrollback_line_modes.split_off(cut);
+        let mut prefix = std::mem::replace(&mut self.scrollback, recent);
+        let mut prefix_wraps = std::mem::replace(&mut self.scrollback_wrapped, wraps);
+        let mut prefix_modes = std::mem::replace(&mut self.scrollback_line_modes, modes);
+        let old_marks = std::mem::take(&mut self.prompt_marks);
+        self.prompt_marks = old_marks
+            .iter()
+            .filter(|&&m| m >= cut)
+            .map(|m| m - cut)
+            .collect();
+        self.reflow(columns, rows);
+        prefix.append(&mut self.scrollback);
+        prefix_wraps.append(&mut self.scrollback_wrapped);
+        prefix_modes.append(&mut self.scrollback_line_modes);
+        self.scrollback = prefix;
+        self.scrollback_wrapped = prefix_wraps;
+        self.scrollback_line_modes = prefix_modes;
+        self.prompt_marks = old_marks
+            .into_iter()
+            .filter(|&m| m < cut)
+            .chain(self.prompt_marks.iter().map(|m| m + cut))
+            .collect();
+        self.pending_reflow = cut;
+        self.trim_scrollback();
+        if self.search.is_some() {
+            self.finish_history_reflow();
+            self.refresh_search();
+        }
+    }
+
+    fn finish_history_reflow(&mut self) {
+        while self.pending_reflow > 0 {
+            self.reflow_history_batch();
+        }
+    }
+
+    fn reflow_history_batch(&mut self) {
+        let end = self.pending_reflow.min(self.scrollback.len());
+        if end == 0 {
+            self.pending_reflow = 0;
+            return;
+        }
+        let mut start = end.saturating_sub(128);
+        while start > 0 && self.scrollback_wrapped[start - 1] {
+            start -= 1;
+        }
+        let mut suffix = self.scrollback.split_off(end);
+        let batch = self.scrollback.split_off(start);
+        let mut suffix_wraps = self.scrollback_wrapped.split_off(end);
+        let wraps = self.scrollback_wrapped.split_off(start);
+        let mut suffix_modes = self.scrollback_line_modes.split_off(end);
+        let modes = self.scrollback_line_modes.split_off(start);
+        let mut mapping = Vec::new();
+        let mut logical = Vec::new();
+        let mut group_rows = Vec::new();
+        let mut output = Vec::new();
+        for (i, ((line, wrapped), mode)) in batch.into_iter().zip(wraps).zip(modes).enumerate() {
+            group_rows.push((i, logical.len()));
+            let mut used = if mode == LineMode::SingleWidth {
+                line.len()
+            } else {
+                line.len().min(line.dec_clip)
+            };
+            if !wrapped && mode == LineMode::SingleWidth {
+                while used > 0 && is_default_blank(line[used - 1]) {
+                    used -= 1;
+                }
+            }
+            logical.extend_from_slice(&line[..used]);
+            if !wrapped || mode != LineMode::SingleWidth {
+                let base = output.len();
+                if mode != LineMode::SingleWidth || logical.is_empty() {
+                    logical.resize(self.columns, Cell::default());
+                    output.push((std::mem::take(&mut logical), false, mode));
+                } else {
+                    let count = logical.len().div_ceil(self.columns);
+                    for (n, chunk) in logical.chunks(self.columns).enumerate() {
+                        let mut cells = chunk.to_vec();
+                        cells.resize(self.columns, Cell::default());
+                        output.push((cells, n + 1 < count, mode));
+                    }
+                }
+                for (_, offset) in group_rows.drain(..) {
+                    mapping.push(
+                        base + if mode == LineMode::SingleWidth {
+                            (offset / self.columns).min(output.len() - base - 1)
+                        } else {
+                            0
+                        },
+                    );
+                }
+                logical.clear();
+            }
+        }
+        let new_count = output.len();
+        for (cells, wrapped, mode) in output {
+            self.scrollback.push_back(cells.into());
+            self.scrollback_wrapped.push_back(wrapped);
+            self.scrollback_line_modes.push_back(mode);
+        }
+        self.scrollback.append(&mut suffix);
+        self.scrollback_wrapped.append(&mut suffix_wraps);
+        self.scrollback_line_modes.append(&mut suffix_modes);
+        self.prompt_marks = self
+            .prompt_marks
+            .iter()
+            .map(|&mark| {
+                if mark < start {
+                    mark
+                } else if mark < end {
+                    start + mapping[mark - start]
+                } else {
+                    mark - (end - start) + new_count
+                }
+            })
+            .collect();
+        self.pending_reflow = start;
+        self.trim_scrollback();
+    }
+
+    pub fn note_copy(&mut self) {
+        self.copy_notice = Some(std::time::Instant::now() + std::time::Duration::from_secs(2));
+    }
+
+    pub fn copy_notice_active(&self) -> bool {
+        self.copy_notice.is_some()
+    }
+    pub fn history_reflow_pending(&self) -> bool {
+        self.pending_reflow > 0
+    }
+
+    pub fn maintain_history(&mut self) -> bool {
+        let expired = self
+            .copy_notice
+            .is_some_and(|until| std::time::Instant::now() >= until);
+        if expired {
+            self.copy_notice = None;
+        }
+        if self.selection.is_some() || self.search.is_some() {
+            return expired;
+        }
+        let reflowed = self.pending_reflow > 0;
+        if reflowed {
+            self.reflow_history_batch();
+        }
+        let cold = self.scrollback.len().saturating_sub(self.rows);
+        let visible_start = self.scrollback.len().saturating_sub(self.view_offset);
+        for _ in 0..cold.min(1000) {
+            self.compression_cursor %= cold;
+            let index = self.compression_cursor;
+            if !(visible_start..visible_start + self.rows).contains(&index) {
+                self.scrollback[index].compress();
+            }
+            self.compression_cursor += 1;
+        }
+        reflowed || expired
+    }
+
     fn reflow(&mut self, columns: usize, rows: usize) {
         let all_wrapped = self.scrollback_wrapped.iter().chain(&self.line_wrapped);
         let all_modes = self.scrollback_line_modes.iter().chain(&self.line_modes);
@@ -1114,7 +1408,8 @@ impl Terminal {
         for (row_index, ((cells, &wrapped), &mode)) in self
             .scrollback
             .iter()
-            .chain(&self.lines)
+            .map(|line| &**line)
+            .chain(self.lines.iter().map(Vec::as_slice))
             .zip(all_wrapped)
             .zip(all_modes)
             .enumerate()
@@ -1131,7 +1426,11 @@ impl Terminal {
                 cursor_logical = (logical_index, logical.len() + self.cursor_column);
             }
 
-            let mut used = cells.len();
+            let mut used = if mode != LineMode::SingleWidth && row_index < self.scrollback.len() {
+                cells.len().min(self.scrollback[row_index].dec_clip)
+            } else {
+                cells.len()
+            };
             if mode == LineMode::SingleWidth {
                 if !wrapped {
                     while used > 0 && is_default_blank(cells[used - 1]) {
@@ -1188,6 +1487,7 @@ impl Terminal {
         }
 
         self.scrollback.clear();
+        self.pending_reflow = 0;
         self.scrollback_wrapped.clear();
         self.scrollback_line_modes.clear();
         self.lines.clear();
@@ -1195,7 +1495,7 @@ impl Terminal {
         self.line_modes.clear();
         for (index, (line, wrapped, mode)) in reflowed.into_iter().enumerate() {
             if index < screen_start {
-                self.scrollback.push_back(line);
+                self.scrollback.push_back(line.into());
                 self.scrollback_wrapped.push_back(wrapped);
                 self.scrollback_line_modes.push_back(mode);
             } else if index < screen_start + rows {
@@ -1222,7 +1522,6 @@ impl Terminal {
                 Some(logical_starts[logical_index] + (offset / columns).min(row_count - 1))
             })
             .collect();
-        self.trim_scrollback();
         self.cursor_row = cursor_reflowed_row
             .saturating_sub(screen_start)
             .min(rows - 1);
@@ -1284,27 +1583,43 @@ impl Terminal {
         let needle: Vec<char> = query.chars().collect();
         let mut matches = Vec::new();
         if !needle.is_empty() {
-            for (row, cells) in self.scrollback.iter().chain(self.lines.iter()).enumerate() {
-                let mut start = 0;
-                while start + needle.len() <= cells.len() {
-                    let is_match = cells[start..start + needle.len()].iter().zip(&needle).all(
-                        |(cell, wanted)| {
+            let mut cells = Vec::new();
+            let mut positions = Vec::new();
+            for row in 0..self.scrollback.len() + self.rows {
+                for (column, cell) in self.absolute_line(row).iter().enumerate() {
+                    cells.push(cell.character);
+                    positions.push((row, column));
+                }
+                if self.absolute_wrapped(row) && row + 1 < self.scrollback.len() + self.rows {
+                    continue;
+                }
+                for start in 0..=cells.len().saturating_sub(needle.len()) {
+                    if start + needle.len() > cells.len() {
+                        break;
+                    }
+                    if cells[start..start + needle.len()]
+                        .iter()
+                        .zip(&needle)
+                        .all(|(c, wanted)| {
                             if case_sensitive {
-                                cell.character == *wanted
+                                c == wanted
                             } else {
-                                cell.character.to_lowercase().eq(wanted.to_lowercase())
+                                c.to_lowercase().eq(wanted.to_lowercase())
                             }
-                        },
-                    );
-                    if is_match {
+                        })
+                    {
+                        let (row, start_column) = positions[start];
+                        let (end_row, end_column) = positions[start + needle.len() - 1];
                         matches.push(SearchMatch {
                             row,
-                            start_column: start,
-                            end_column: start + needle.len(),
+                            start_column,
+                            end_row,
+                            end_column: end_column + 1,
                         });
                     }
-                    start += 1;
                 }
+                cells.clear();
+                positions.clear();
             }
         }
         let active_match = matches.len().checked_sub(1);
@@ -1412,7 +1727,7 @@ impl Terminal {
                 if self.view_offset > 0 {
                     self.view_offset = self.view_offset.saturating_add(1);
                 }
-                self.scrollback.push_back(self.lines[0].clone());
+                self.scrollback.push_back(self.lines[0].clone().into());
                 self.scrollback_wrapped.push_back(self.line_wrapped[0]);
                 self.scrollback_line_modes.push_back(self.line_modes[0]);
                 self.trim_scrollback();
@@ -1533,6 +1848,7 @@ impl Terminal {
         self.line_wrapped = vec![false; self.rows];
         self.line_modes = vec![LineMode::SingleWidth; self.rows];
         self.scrollback.clear();
+        self.pending_reflow = 0;
         self.scrollback_wrapped.clear();
         self.scrollback_line_modes.clear();
         self.prompt_marks.clear();
@@ -1687,6 +2003,7 @@ impl Terminal {
     fn clear_scrollback(&mut self) {
         let removed_rows = self.scrollback.len();
         self.scrollback.clear();
+        self.pending_reflow = 0;
         self.scrollback_wrapped.clear();
         self.scrollback_line_modes.clear();
         self.prompt_marks = self
@@ -3436,5 +3753,193 @@ mod desktop_compatibility_tests {
             terminal.link_at(1, 5).as_deref(),
             Some("https://history.org")
         );
+    }
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+
+    #[test]
+    fn compression_roundtrips_every_cell_attribute_and_releases_cache() {
+        let style = Cell {
+            character: '界',
+            foreground: 0xabcdef,
+            background: 0x123456,
+            bold: true,
+            faint: true,
+            blink: true,
+            concealed: true,
+            protected: true,
+            italic: true,
+            underline: true,
+            underline_style: 3,
+            underline_color: Some(0x456789),
+            double_underline: true,
+            overline: true,
+            framed: true,
+            encircled: true,
+            strikethrough: true,
+            inverse: true,
+            link_id: Some(42),
+        };
+        let mut cells = vec![style; 120];
+        for (i, cell) in cells.iter_mut().enumerate() {
+            cell.character = if i % 2 == 0 { '界' } else { 'é' };
+        }
+        cells[80..].fill(Cell::default());
+        let mut row = HistoryRow::from(cells.clone());
+        row.compress();
+        let (chars, runs) = row.packed.as_ref().expect("row should compress");
+        assert!(
+            chars.len() * 4 + runs.len() * std::mem::size_of::<(usize, Cell)>()
+                < cells.len() * std::mem::size_of::<Cell>() / 4
+        );
+        assert_eq!(&*row, cells.as_slice());
+        assert!(row.decoded.get().is_some());
+        row.compress();
+        assert!(row.decoded.get().is_none());
+        assert_eq!(&*row, cells.as_slice());
+        let noisy: Vec<_> = (0..100)
+            .map(|i| Cell {
+                foreground: i,
+                ..style
+            })
+            .collect();
+        let mut row = HistoryRow::from(noisy.clone());
+        row.compress();
+        assert!(row.raw.is_some());
+        assert_eq!(&*row, noisy.as_slice());
+    }
+
+    fn populate(t: &mut Terminal) {
+        for i in 0..1850 {
+            if i % 37 == 0 {
+                t.feed(b"\x1b]133;A\x1b\\");
+            }
+            if i % 59 == 0 {
+                t.feed(b"\x1b#6");
+            }
+            t.feed(format!("\x1b[3{}m{i:04} abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ\x1b[0m\r\n", i % 7).as_bytes());
+        }
+    }
+
+    fn compare(a: &Terminal, b: &Terminal) {
+        assert_eq!(a.scrollback.len(), b.scrollback.len());
+        for (i, (x, y)) in a.scrollback.iter().zip(&b.scrollback).enumerate() {
+            assert!(
+                **x == **y,
+                "history row {i} differs: {:?} vs {:?}",
+                x.iter().map(|c| c.character).collect::<String>(),
+                y.iter().map(|c| c.character).collect::<String>()
+            );
+        }
+        assert_eq!(a.lines, b.lines);
+        assert!(a.scrollback_line_modes == b.scrollback_line_modes);
+        assert!(a.line_modes == b.line_modes);
+        assert_eq!(a.line_wrapped, b.line_wrapped);
+        assert_eq!(a.scrollback_wrapped, b.scrollback_wrapped);
+        assert_eq!(a.cursor(), b.cursor());
+        assert_eq!(a.prompt_marks, b.prompt_marks);
+    }
+
+    #[test]
+    fn incremental_reflow_matches_eager_reflow_with_compressed_history_and_new_output() {
+        let mut incremental = Terminal::new(8, 80, 10000);
+        let mut eager = Terminal::new(8, 80, 10000);
+        populate(&mut incremental);
+        populate(&mut eager);
+        for row in &mut incremental.scrollback {
+            row.compress();
+        }
+        incremental.resize(8, 31);
+        eager.reflow(31, 8);
+        assert!(incremental.history_reflow_pending());
+        incremental.reflow_history_batch();
+        incremental.feed(b"new output during reflow\r\n");
+        eager.feed(b"new output during reflow\r\n");
+        incremental.finish_history_reflow();
+        compare(&incremental, &eager);
+    }
+
+    #[test]
+    fn consecutive_resizes_do_not_drop_unprocessed_history() {
+        let mut incremental = Terminal::new(8, 80, 10000);
+        let mut eager = Terminal::new(8, 80, 10000);
+        populate(&mut incremental);
+        populate(&mut eager);
+        for width in [31, 53, 19, 80] {
+            incremental.resize(8, width);
+            eager.reflow(width, 8);
+            incremental.reflow_history_batch();
+        }
+        incremental.finish_history_reflow();
+        compare(&incremental, &eager);
+        incremental.set_scrollback_limit(0);
+        assert!(!incremental.history_reflow_pending());
+        assert_eq!(incremental.scrollback_len(), 0);
+    }
+
+    #[test]
+    fn search_and_links_cross_soft_wraps_but_not_hard_newlines() {
+        let mut t = Terminal::new(5, 8, 100);
+        t.feed(b"abcHELLOworld");
+        t.begin_search();
+        t.search_append("HELLOw");
+        assert!(t.is_search_match(0, 3));
+        assert!(t.is_active_search_match(1, 0));
+        assert!(!t.is_search_match(1, 1));
+        t.end_search();
+        let mut t = Terminal::new(5, 8, 100);
+        t.feed(b"https://example.org");
+        assert_eq!(t.link_at(1, 3).as_deref(), Some("https://example.org"));
+        let mut t = Terminal::new(5, 8, 100);
+        t.feed(b"abc\r\ndef");
+        t.begin_search();
+        t.search_append("abcdef");
+        assert!(t.search.as_ref().unwrap().matches.is_empty());
+    }
+
+    #[test]
+    fn copy_notice_expires_even_while_selection_is_active() {
+        let mut t = Terminal::new(5, 8, 100);
+        t.begin_selection(0, 0);
+        t.note_copy();
+        assert!(t.copy_notice_active());
+        t.copy_notice = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
+        assert!(t.maintain_history());
+        assert!(!t.copy_notice_active());
+    }
+    #[test]
+    fn history_maintenance_advances_batches_and_clear_discards_pending_work() {
+        let mut t = Terminal::new(8, 80, 10000);
+        populate(&mut t);
+        t.resize(8, 31);
+        let before = t.pending_reflow;
+        assert!(before > 128);
+        assert!(t.maintain_history());
+        assert!(t.pending_reflow > 0 && t.pending_reflow < before);
+        t.feed(b"\x1b[3J");
+        assert_eq!(t.scrollback_len(), 0);
+        assert!(!t.history_reflow_pending());
+        assert!(!t.maintain_history());
+    }
+
+    #[test]
+    fn shrinking_history_limit_while_reflowing_remains_consistent() {
+        let mut t = Terminal::new(8, 80, 10000);
+        populate(&mut t);
+        t.resize(8, 31);
+        t.set_scrollback_limit(250);
+        t.finish_history_reflow();
+        assert!(t.scrollback_len() <= 250);
+        assert_eq!(t.scrollback.len(), t.scrollback_wrapped.len());
+        assert_eq!(t.scrollback.len(), t.scrollback_line_modes.len());
+        t.scroll_by(200);
+        for row in 0..t.rows {
+            for col in 0..t.columns {
+                let _ = t.cell(row, col);
+            }
+        }
     }
 }

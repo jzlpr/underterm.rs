@@ -282,6 +282,7 @@ fn main() -> Result<()> {
     let mut ignore_mouse_release = false;
     let mut pressed_mouse_button = None;
     let mut config_snapshot = Settings::file_snapshot();
+    let mut next_history_maintenance = Instant::now();
     let mut next_config_check = Instant::now() + Duration::from_secs(1);
     let mut sync_output_deadline = None;
     let mut next_cursor_blink = settings
@@ -316,6 +317,7 @@ fn main() -> Result<()> {
             let window = &resources.window;
             let wake_at = [
                 Some(next_config_check),
+                Some(next_history_maintenance),
                 sync_output_deadline,
                 next_cursor_blink,
                 next_text_blink,
@@ -604,7 +606,10 @@ fn main() -> Result<()> {
                                     if let (Some(clipboard), Some(text)) =
                                         (clipboard.as_mut(), terminal.selected_text())
                                     {
-                                        if let Err(error) = clipboard.set_text(text) {
+                                        if let Err(error) = clipboard.set_text(text).map(|()| {
+                                            terminal.note_copy();
+                                            window.request_redraw();
+                                        }) {
                                             eprintln!(
                                                 "underterm.rs: could not copy selection: {error}"
                                             );
@@ -689,7 +694,10 @@ fn main() -> Result<()> {
                                         if let (Some(clipboard), Some(text)) =
                                             (clipboard.as_mut(), terminal.selected_text())
                                         {
-                                            if let Err(error) = clipboard.set_text(text) {
+                                            if let Err(error) = clipboard.set_text(text).map(|()| {
+                                                terminal.note_copy();
+                                                window.request_redraw();
+                                            }) {
                                                 eprintln!(
                                                     "underterm.rs: could not copy selection: {error}"
                                                 );
@@ -836,6 +844,17 @@ fn main() -> Result<()> {
                 }
                 Event::AboutToWait => {
                     let now = Instant::now();
+                    if now >= next_history_maintenance {
+                        if terminal.maintain_history() {
+                            window.request_redraw();
+                        }
+                        next_history_maintenance = now
+                            + Duration::from_millis(if terminal.history_reflow_pending() {
+                                16
+                            } else {
+                                250
+                            });
+                    }
                     if now >= next_config_check {
                         next_config_check = now + Duration::from_secs(1);
                         let current_snapshot = Settings::file_snapshot();
@@ -1015,6 +1034,7 @@ fn main() -> Result<()> {
                     }
                     let wake_at = [
                         Some(next_config_check),
+                        Some(next_history_maintenance),
                         sync_output_deadline,
                         next_cursor_blink,
                         next_text_blink,
