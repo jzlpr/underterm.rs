@@ -528,11 +528,44 @@ impl Terminal {
         }
     }
 
+    fn absolute_line(&self, row: usize) -> &[Cell] {
+        if row < self.scrollback.len() {
+            &self.scrollback[row]
+        } else {
+            &self.lines[row - self.scrollback.len()]
+        }
+    }
+
+    fn absolute_wrapped(&self, row: usize) -> bool {
+        if row < self.scrollback.len() {
+            self.scrollback_wrapped[row]
+        } else {
+            self.line_wrapped[row - self.scrollback.len()]
+        }
+    }
+
     pub fn link_at(&self, row: usize, column: usize) -> Option<String> {
         if let Some(id) = self.cell(row, column).link_id {
             return self.links.get(id).cloned();
         }
-        let line = self.visible_line(row);
+        let absolute = self.scrollback.len() + row - self.view_offset;
+        let mut first = absolute;
+        while first > 0 && self.absolute_wrapped(first - 1) {
+            first -= 1;
+        }
+        let mut last = absolute;
+        while last + 1 < self.scrollback.len() + self.rows && self.absolute_wrapped(last) {
+            last += 1;
+        }
+        let mut line = Vec::new();
+        let mut offset = 0;
+        for r in first..=last {
+            if r < absolute {
+                offset += self.absolute_line(r).len();
+            }
+            line.extend_from_slice(self.absolute_line(r));
+        }
+        let column = column + offset;
         let boundary = |c: char| c.is_whitespace() || matches!(c, '<' | '>' | '\"' | '\'');
         let mut start = column.min(line.len().saturating_sub(1));
         while start > 0 && !boundary(line[start - 1].character) {
