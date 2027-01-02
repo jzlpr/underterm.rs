@@ -27,6 +27,15 @@ use x11rb::protocol::xkb::{
 use x11rb::protocol::xproto::{ConnectionExt as _, ModMask};
 use x11rb::rust_connection::RustConnection;
 
+fn zoom_font_size(current: f32, configured: f32, key: &str) -> Option<f32> {
+    match key {
+        "+" | "=" => Some((current + 1.0).clamp(6.0, 48.0)),
+        "-" => Some((current - 1.0).clamp(6.0, 48.0)),
+        "0" => Some(configured),
+        _ => None,
+    }
+}
+
 const SYNCHRONIZED_OUTPUT_TIMEOUT: Duration = Duration::from_millis(120);
 
 struct KeyboardLedController {
@@ -272,6 +281,7 @@ fn main() -> Result<()> {
     let mut shell = ShellPty::spawn(settings.rows, settings.columns, settings.shell.as_deref())
         .context("start shell in a PTY")?;
     let mut wheel_lines = settings.wheel_lines;
+    let mut runtime_font_size = settings.font_size;
     let mut modifiers = ModifiersState::default();
     let mut clipboard = arboard::Clipboard::new().ok();
     let mut pointer_position = (0.0, 0.0);
@@ -660,6 +670,31 @@ fn main() -> Result<()> {
                                 window.request_redraw();
                                 return;
                             }
+                            if modifiers.control_key()
+                                && !modifiers.alt_key()
+                                && !modifiers.super_key()
+                            {
+
+                                if let Key::Character(key) = &event.logical_key {
+                                    if let Some(size) =
+                                        zoom_font_size(runtime_font_size, settings.font_size, key)
+                                    {
+                                        runtime_font_size = size;
+                                        renderer.set_font_size(size);
+                                        let dimensions = window.inner_size();
+                                        let (columns, rows) =
+                                            renderer.grid_size(dimensions.width, dimensions.height);
+                                        terminal.resize(rows, columns);
+                                        if let Err(error) = shell.resize(rows, columns) {
+                                            eprintln!(
+                                                "underterm.rs: could not resize PTY after zoom: {error}"
+                                            );
+                                        }
+                                        window.request_redraw();
+                                        return;
+                                    }
+                                }
+                            }
                             if modifiers.shift_key() {
                                 let page = terminal.rows().saturating_sub(1).max(1) as isize;
                                 match &event.logical_key {
@@ -888,7 +923,8 @@ fn main() -> Result<()> {
                                 eprintln!("underterm.rs: could not change font family: {error}");
                             }
                             if font_size_changed {
-                                renderer.set_font_size(settings.font_size);
+                                runtime_font_size = settings.font_size;
+                                renderer.set_font_size(runtime_font_size);
                             }
                             if colors_changed {
                                 renderer.set_colors(
@@ -1534,5 +1570,18 @@ fn mouse_report(
             }
         }
         bytes
+    }
+}
+
+#[cfg(test)]
+mod zoom_tests {
+    use super::zoom_font_size;
+    #[test]
+    fn zoom_clamps_and_reset_uses_configured_size() {
+        assert_eq!(zoom_font_size(48.0, 16.0, "+"), Some(48.0));
+        assert_eq!(zoom_font_size(6.0, 16.0, "-"), Some(6.0));
+        assert_eq!(zoom_font_size(22.0, 14.5, "0"), Some(14.5));
+        assert_eq!(zoom_font_size(16.0, 16.0, "="), Some(17.0));
+        assert_eq!(zoom_font_size(16.0, 16.0, "a"), None);
     }
 }
