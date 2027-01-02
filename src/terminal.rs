@@ -933,7 +933,9 @@ impl Terminal {
     }
 
     pub fn paste_bytes(&self, text: &str) -> Vec<u8> {
-        self.paste_raw_bytes(text.as_bytes())
+        // Clipboard text has platform-specific newlines. A terminal Enter is CR.
+        let normalized = text.replace("\r\n", "\r").replace('\n', "\r");
+        self.paste_raw_bytes(normalized.as_bytes())
     }
 
     pub fn paste_raw_bytes(&self, text: &[u8]) -> Vec<u8> {
@@ -3978,3 +3980,64 @@ mod history_tests {
     }
 }
 
+#[cfg(test)]
+mod selection_input_tests {
+    use super::Terminal;
+
+    #[test]
+    fn rectangular_selection_preserves_columns_in_both_drag_directions() {
+        let mut t = Terminal::new(4, 8, 100);
+        t.feed(b"abcdefgh\r\n12345678\r\nABCDEFGH");
+        for (start, end) in [((0, 2), (2, 4)), ((2, 4), (0, 2)), ((0, 4), (2, 2))] {
+            t.begin_rectangular_selection(start.0, start.1);
+            t.extend_selection(end.0, end.1);
+            assert_eq!(t.selected_text().as_deref(), Some("cde\n345\nCDE"));
+            assert!(t.is_selected(1, 3));
+            assert!(!t.is_selected(1, 1));
+            assert!(!t.is_selected(3, 3));
+        }
+        t.begin_selection(0, 2);
+        t.extend_selection(1, 4);
+        assert_eq!(t.selected_text().as_deref(), Some("cdefgh\n12345"));
+    }
+
+    #[test]
+    fn copying_joins_soft_wraps_and_keeps_real_newlines() {
+        let mut t = Terminal::new(5, 8, 100);
+        t.feed(b"abcdef  ghij\r\nNEXT");
+        t.begin_selection(0, 0);
+        t.extend_selection(2, 3);
+        assert_eq!(t.selected_text().as_deref(), Some("abcdef  ghij\nNEXT"));
+        t.begin_rectangular_selection(0, 0);
+        t.extend_selection(1, 3);
+        assert_eq!(t.selected_text().as_deref(), Some("abcd\nghij"));
+    }
+
+    #[test]
+    fn pasted_text_normalizes_newlines_inside_bracketed_paste_but_raw_paths_stay_raw() {
+        let mut t = Terminal::new(5, 8, 100);
+        assert_eq!(t.paste_bytes("a\r\nb\nc\rd"), b"a\rb\rc\rd");
+        t.feed(b"\x1b[?2004h");
+        assert_eq!(t.paste_bytes("a\r\nb\n"), b"\x1b[200~a\rb\r\x1b[201~");
+        assert_eq!(
+            t.paste_raw_bytes(b"path\nname"),
+            b"\x1b[200~path\nname\x1b[201~"
+        );
+    }
+
+    #[test]
+    fn history_endpoints_clear_selection_and_leave_alternate_screen_alone() {
+        let mut t = Terminal::new(3, 8, 100);
+        t.feed(b"one\r\ntwo\r\nthree\r\nfour\r\nfive");
+        t.begin_selection(0, 0);
+        t.extend_selection(0, 2);
+        t.set_scrollback_offset(usize::MAX);
+        assert_eq!(t.scrollback_offset(), t.scrollback_len());
+        assert_eq!(t.selected_text(), None);
+        t.set_scrollback_offset(0);
+        assert_eq!(t.scrollback_offset(), 0);
+        t.feed(b"\x1b[?1049h");
+        t.set_scrollback_offset(usize::MAX);
+        assert_eq!(t.scrollback_offset(), 0);
+    }
+}
