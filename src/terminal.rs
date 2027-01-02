@@ -154,6 +154,7 @@ struct Selection {
 #[derive(Clone)]
 struct SearchMatch {
     row: usize,
+    end_row: usize,
     start_column: usize,
     end_column: usize,
 }
@@ -845,8 +846,8 @@ impl Terminal {
         let absolute_row = self.scrollback.len() + row - self.view_offset;
         self.search.as_ref().is_some_and(|search| {
             search.matches.iter().any(|found| {
-                found.row == absolute_row
-                    && (found.start_column..found.end_column).contains(&column)
+                (absolute_row, column) >= (found.row, found.start_column)
+                    && (absolute_row, column) < (found.end_row, found.end_column)
             })
         })
     }
@@ -858,8 +859,8 @@ impl Terminal {
                 .active_match
                 .and_then(|index| search.matches.get(index))
                 .is_some_and(|found| {
-                    found.row == absolute_row
-                        && (found.start_column..found.end_column).contains(&column)
+                    (absolute_row, column) >= (found.row, found.start_column)
+                        && (absolute_row, column) < (found.end_row, found.end_column)
                 })
         })
     }
@@ -1565,27 +1566,43 @@ impl Terminal {
         let needle: Vec<char> = query.chars().collect();
         let mut matches = Vec::new();
         if !needle.is_empty() {
-            for (row, cells) in self.scrollback.iter().map(|line| &**line).chain(self.lines.iter().map(Vec::as_slice)).enumerate() {
-                let mut start = 0;
-                while start + needle.len() <= cells.len() {
-                    let is_match = cells[start..start + needle.len()].iter().zip(&needle).all(
-                        |(cell, wanted)| {
+            let mut cells = Vec::new();
+            let mut positions = Vec::new();
+            for row in 0..self.scrollback.len() + self.rows {
+                for (column, cell) in self.absolute_line(row).iter().enumerate() {
+                    cells.push(cell.character);
+                    positions.push((row, column));
+                }
+                if self.absolute_wrapped(row) && row + 1 < self.scrollback.len() + self.rows {
+                    continue;
+                }
+                for start in 0..=cells.len().saturating_sub(needle.len()) {
+                    if start + needle.len() > cells.len() {
+                        break;
+                    }
+                    if cells[start..start + needle.len()]
+                        .iter()
+                        .zip(&needle)
+                        .all(|(c, wanted)| {
                             if case_sensitive {
-                                cell.character == *wanted
+                                c == wanted
                             } else {
-                                cell.character.to_lowercase().eq(wanted.to_lowercase())
+                                c.to_lowercase().eq(wanted.to_lowercase())
                             }
-                        },
-                    );
-                    if is_match {
+                        })
+                    {
+                        let (row, start_column) = positions[start];
+                        let (end_row, end_column) = positions[start + needle.len() - 1];
                         matches.push(SearchMatch {
                             row,
-                            start_column: start,
-                            end_column: start + needle.len(),
+                            start_column,
+                            end_row,
+                            end_column: end_column + 1,
                         });
                     }
-                    start += 1;
                 }
+                cells.clear();
+                positions.clear();
             }
         }
         let active_match = matches.len().checked_sub(1);
